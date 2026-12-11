@@ -10,6 +10,7 @@ Docs: [billie-coop.github.io/charlotte](https://billie-coop.github.io/charlotte/
 
 - `packages/charlotte`: the published `@billie-coop/charlotte` package.
 - `apps/website`: the docs site, deployed to GitHub Pages.
+- `.charlotte/`: charlotte releases itself. Pull requests carry change files, and the Release workflow runs charlotte to cut the version, publish to npm and deploy the docs.
 
 ## Development
 
