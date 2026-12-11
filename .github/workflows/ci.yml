@@ -44,3 +44,28 @@ jobs:
         run: |
           node packages/charlotte/dist/cli.js --version
           node packages/charlotte/dist/cli.js --help
+          node packages/charlotte/dist/cli.js status
+
+  # charlotte releases itself: a pull request that changes packages/charlotte
+  # needs a change file in .charlotte/changes (bun run charlotte add).
+  change-files:
+    name: Change files
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install Node and Bun with mise
+        uses: jdx/mise-action@v5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check change files
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bun run charlotte check --base "origin/$BASE_REF" --summary "$GITHUB_STEP_SUMMARY"
