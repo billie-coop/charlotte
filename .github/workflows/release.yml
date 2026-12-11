@@ -56,8 +56,9 @@ jobs:
     steps:
       # Expressions reach shell commands only through env, never pasted into
       # the script, so no ref or output can run as a command.
+      # A dry run pushes nothing, so it may try a branch.
       - name: Require main
-        if: github.ref != 'refs/heads/main'
+        if: github.ref != 'refs/heads/main' && !inputs.dry-run
         env:
           REF: ${{ github.ref }}
         run: |
