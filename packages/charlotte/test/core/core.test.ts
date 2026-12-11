@@ -52,9 +52,9 @@ const change = (
 });
 
 const plain: Product = {
-  paths: ['apps/tidings/**'],
-  versionFiles: [{ file: 'apps/tidings/build.zig.zon', format: 'zon' }],
-  changelog: 'apps/tidings/CHANGELOG.md',
+  paths: ['apps/calendar/**'],
+  versionFiles: [{ file: 'apps/calendar/build.zig.zon', format: 'zon' }],
+  changelog: 'apps/calendar/CHANGELOG.md',
 };
 const storeOnly: Product = { ...plain, minimumBump: 'minor' };
 const gated: Product = {
@@ -157,56 +157,54 @@ describe('change files', () => {
   it('parses front matter and note', () => {
     const result = parseChangeFile(
       'a.md',
-      '---\ntidings: minor\n"sundowner": none\n---\nTide times follow you.\n',
+      '---\ncalendar: minor\n"clock": none\n---\nTimes follow you.\n',
     );
     expect(result._tag).toBe('Parsed');
     if (result._tag !== 'Parsed') return;
     expect([...result.change.products]).toEqual([
-      ['tidings', 'minor'],
-      ['sundowner', 'none'],
+      ['calendar', 'minor'],
+      ['clock', 'none'],
     ]);
-    expect(result.change.note).toBe('Tide times follow you.');
+    expect(result.change.note).toBe('Times follow you.');
   });
   it('allows no note when nothing releases', () => {
-    expect(parseChangeFile('a.md', '---\ntracker: none\n---\n')._tag).toBe('Parsed');
+    expect(parseChangeFile('a.md', '---\nnotes: none\n---\n')._tag).toBe('Parsed');
   });
   it.each([
     ['no front matter', 'Just text'],
-    ['unknown kind', '---\ntidings: big\n---\nNote'],
+    ['unknown kind', '---\ncalendar: big\n---\nNote'],
     ['no products', '---\n---\nNote'],
-    ['missing note', '---\ntidings: minor\n---\n'],
-    ['duplicate product', '---\ntidings: minor\ntidings: patch\n---\nNote'],
+    ['missing note', '---\ncalendar: minor\n---\n'],
+    ['duplicate product', '---\ncalendar: minor\ncalendar: patch\n---\nNote'],
   ])('rejects %s', (_, text) => {
     expect(parseChangeFile('a.md', text)._tag).toBe('Invalid');
   });
   it('round-trips through formatChangeFile', () => {
-    const text = formatChangeFile(new Map([['tracker', 'minor']]), 'Better pads');
+    const text = formatChangeFile(new Map([['notes', 'minor']]), 'Better search');
     const result = parseChangeFile('a.md', text);
-    expect(result._tag === 'Parsed' && result.change.note).toBe('Better pads');
+    expect(result._tag === 'Parsed' && result.change.note).toBe('Better search');
   });
   it('takes one product out', () => {
-    const c = change('a.md', { tidings: 'minor', sundowner: 'minor' });
-    expect([...(withoutProduct(c, 'tidings')?.products.keys() ?? [])]).toEqual(['sundowner']);
-    expect(withoutProduct(change('b.md', { tidings: 'minor' }), 'tidings')).toBeUndefined();
+    const c = change('a.md', { calendar: 'minor', clock: 'minor' });
+    expect([...(withoutProduct(c, 'calendar')?.products.keys() ?? [])]).toEqual(['clock']);
+    expect(withoutProduct(change('b.md', { calendar: 'minor' }), 'calendar')).toBeUndefined();
   });
   it('makes a slug', () => {
-    expect(slugFromNote('Tide times follow your time zone when you travel.')).toBe(
-      'tide-times-follow-your-time',
+    expect(slugFromNote('Times follow your time zone when you travel.')).toBe(
+      'times-follow-your-time-zone',
     );
   });
 });
 
 describe('globs', () => {
   it('matches folders, ** and *', () => {
-    expect(matchesAny('apps/tidings/src/main.zig', ['apps/tidings'])).toBe(true);
-    expect(matchesAny('apps/tidings-mobile/app.json', ['apps/tidings'])).toBe(false);
-    expect(matchesAny('apps/tidings-mobile/app.json', ['apps/tidings-mobile/**'])).toBe(true);
+    expect(matchesAny('apps/calendar/src/main.zig', ['apps/calendar'])).toBe(true);
+    expect(matchesAny('apps/calendar-mobile/app.json', ['apps/calendar'])).toBe(false);
+    expect(matchesAny('apps/calendar-mobile/app.json', ['apps/calendar-mobile/**'])).toBe(true);
     expect(
-      matchesAny('packages/almanac-core/apple/Shell/x.swift', ['packages/almanac-core/**/*.swift']),
+      matchesAny('packages/time-core/apple/Shell/x.swift', ['packages/time-core/**/*.swift']),
     ).toBe(true);
-    expect(matchesAny('packages/almanac-core/x.swift', ['packages/almanac-core/**/*.swift'])).toBe(
-      true,
-    );
+    expect(matchesAny('packages/time-core/x.swift', ['packages/time-core/**/*.swift'])).toBe(true);
     expect(matchesAny('apps/a/b.ts', ['apps/*/b.ts'])).toBe(true);
     expect(matchesAny('apps/a/c/b.ts', ['apps/*/b.ts'])).toBe(false);
   });
@@ -225,8 +223,8 @@ describe('changelog', () => {
     expect(section).toBe('## 1.2.0 (2026-12-09)\n\n- First\n  more\n- Second\n');
   });
   it('creates, then prepends', () => {
-    const first = prependSection({ existing: undefined, title: 'Tidings changelog', section });
-    expect(first).toBe(`# Tidings changelog\n\n${section}`);
+    const first = prependSection({ existing: undefined, title: 'Calendar changelog', section });
+    expect(first).toBe(`# Calendar changelog\n\n${section}`);
     const next = renderSection({
       version: '1.3.0',
       date: '2026-12-10',
@@ -335,14 +333,14 @@ describe('templates', () => {
 });
 
 describe('decideRelease', () => {
-  const base = { id: 'tidings', currentVersion: '1.1.0', allowMajor: false, conditions: [] };
+  const base = { id: 'calendar', currentVersion: '1.1.0', allowMajor: false, conditions: [] };
   it('takes the largest bump and uses none-only files too', () => {
     const d = decideRelease({
       ...base,
       product: storeOnly,
       changes: [
-        change('a.md', { tidings: 'minor' }),
-        change('b.md', { tidings: 'none' }),
+        change('a.md', { calendar: 'minor' }),
+        change('b.md', { calendar: 'none' }),
         change('c.md', { other: 'major' }),
       ],
     });
@@ -354,15 +352,18 @@ describe('decideRelease', () => {
   });
   it('has nothing to do with only none', () => {
     expect(
-      decideRelease({ ...base, product: storeOnly, changes: [change('b.md', { tidings: 'none' })] })
-        ._tag,
+      decideRelease({
+        ...base,
+        product: storeOnly,
+        changes: [change('b.md', { calendar: 'none' })],
+      })._tag,
     ).toBe('Nothing');
   });
   it('refuses a release below the minimum bump', () => {
     const d = decideRelease({
       ...base,
       product: storeOnly,
-      changes: [change('a.md', { tidings: 'patch' })],
+      changes: [change('a.md', { calendar: 'patch' })],
     });
     expect(d._tag).toBe('Refused');
   });
@@ -371,7 +372,7 @@ describe('decideRelease', () => {
       ...base,
       conditions: [unchanged],
       product: gated,
-      changes: [change('a.md', { tidings: 'patch' })],
+      changes: [change('a.md', { calendar: 'patch' })],
     });
     expect(d._tag === 'Release' && d.version).toBe('1.1.1');
   });
@@ -380,10 +381,10 @@ describe('decideRelease', () => {
       ...base,
       conditions: [c],
       product: gated,
-      changes: [change('a.md', { tidings: 'patch' })],
+      changes: [change('a.md', { calendar: 'patch' })],
     });
     expect(d._tag === 'Refused' && d.reasons).toEqual([
-      'a patch for tidings can’t ship:',
+      'a patch for calendar can’t ship:',
       ...c.reasons.map((r) => `  ${r}`),
       'Mark one of its change files minor, then release again.',
     ]);
@@ -393,7 +394,7 @@ describe('decideRelease', () => {
       ...base,
       conditions: [changed],
       product: gated,
-      changes: [change('a.md', { tidings: 'minor' })],
+      changes: [change('a.md', { calendar: 'minor' })],
     });
     expect(d._tag === 'Release' && d.version).toBe('1.2.0');
   });
@@ -401,7 +402,7 @@ describe('decideRelease', () => {
     const d = decideRelease({
       ...base,
       product: plain,
-      changes: [change('a.md', { tidings: 'patch' })],
+      changes: [change('a.md', { calendar: 'patch' })],
     });
     expect(d._tag === 'Release' && d.version).toBe('1.1.1');
   });
@@ -410,7 +411,7 @@ describe('decideRelease', () => {
     const d = decideRelease({
       ...base,
       product: after,
-      changes: [change('a.md', { tidings: 'minor' }), change('b.md', { core: 'patch' })],
+      changes: [change('a.md', { calendar: 'minor' }), change('b.md', { core: 'patch' })],
     });
     expect(d._tag === 'Refused' && d.reasons).toEqual([
       'release core first: it has pending change files (releaseAfter)',
@@ -418,7 +419,7 @@ describe('decideRelease', () => {
     const ready = decideRelease({
       ...base,
       product: after,
-      changes: [change('a.md', { tidings: 'minor', core: 'none' })],
+      changes: [change('a.md', { calendar: 'minor', core: 'none' })],
     });
     expect(ready._tag === 'Release' && ready.version).toBe('1.2.0');
   });
@@ -432,7 +433,7 @@ describe('decideRelease', () => {
         ...base,
         product,
         currentVersion,
-        changes: [change('a.md', { tidings: kind })],
+        changes: [change('a.md', { calendar: kind })],
       });
     expect(decide('0.1.0', staged('alpha'), 'minor')).toMatchObject({ version: '0.2.0-alpha.0' });
     expect(decide('0.2.0-alpha.0', staged('alpha'))).toMatchObject({ version: '0.2.0-alpha.1' });
@@ -452,13 +453,13 @@ describe('decideRelease', () => {
         allowMajor: true,
         product: staged('alpha'),
         currentVersion: '0.2.0-rc.3',
-        changes: [change('a.md', { tidings: 'major' })],
+        changes: [change('a.md', { calendar: 'major' })],
       }),
     ).toMatchObject({ version: '1.0.0-alpha.0' });
   });
 
   it('needs --major for a major', () => {
-    const changes = [change('a.md', { tidings: 'major' })];
+    const changes = [change('a.md', { calendar: 'major' })];
     expect(decideRelease({ ...base, product: storeOnly, changes })._tag).toBe('Refused');
     const d = decideRelease({ ...base, allowMajor: true, product: storeOnly, changes });
     expect(d._tag === 'Release' && d.version).toBe('2.0.0');
@@ -467,7 +468,7 @@ describe('decideRelease', () => {
 
 describe('checkBranch', () => {
   const config = {
-    products: { tidings: storeOnly, gated: { ...gated, paths: ['apps/gated/**'] } },
+    products: { calendar: storeOnly, gated: { ...gated, paths: ['apps/gated/**'] } },
   };
   const parsed = (...changes: ChangeFile[]) =>
     changes.map((c) => ({ _tag: 'Parsed' as const, change: c }));
@@ -486,14 +487,14 @@ describe('checkBranch', () => {
     expect(run({ changedFiles: ['README.md'] }).problems).toEqual([]);
   });
   it('fails a product change with no change file', () => {
-    const result = run({ changedFiles: ['apps/tidings/src/main.zig'] });
-    expect(result.touched).toEqual(['tidings']);
+    const result = run({ changedFiles: ['apps/calendar/src/main.zig'] });
+    expect(result.touched).toEqual(['calendar']);
     expect(result.problems).toHaveLength(1);
   });
   it('passes with a change file added on the branch, none included', () => {
     const result = run({
-      changedFiles: ['apps/tidings/src/main.zig', '.charlotte/changes/a.md'],
-      parsed: parsed(change('a.md', { tidings: 'none' })),
+      changedFiles: ['apps/calendar/src/main.zig', '.charlotte/changes/a.md'],
+      parsed: parsed(change('a.md', { calendar: 'none' })),
       touchedChangeFiles: ['a.md'],
     });
     expect(result.problems).toEqual([]);
@@ -513,15 +514,15 @@ describe('checkBranch', () => {
   });
   it('does not count a change file from an earlier branch', () => {
     const result = run({
-      changedFiles: ['apps/tidings/x.zig'],
-      parsed: parsed(change('old.md', { tidings: 'minor' })),
+      changedFiles: ['apps/calendar/x.zig'],
+      parsed: parsed(change('old.md', { calendar: 'minor' })),
     });
     expect(result.problems).toHaveLength(1);
   });
   it('fails unknown products, invalid files and bumps below the minimum', () => {
     const result = run({
       parsed: [
-        ...parsed(change('a.md', { nope: 'minor' }), change('b.md', { tidings: 'patch' })),
+        ...parsed(change('a.md', { nope: 'minor' }), change('b.md', { calendar: 'patch' })),
         { _tag: 'Invalid', name: 'c.md', reason: 'has no front matter' },
       ],
     });
@@ -787,15 +788,15 @@ describe('productionDecision with pre-releases', () => {
 describe('groupProducts', () => {
   it('keeps the order groups first appear in, puts the ungrouped last, and sorts by id', () => {
     const groups = groupProducts([
-      { id: 'tracker-mobile', group: 'Tracker' },
+      { id: 'notes-mobile', group: 'Notes' },
       { id: 'loose' },
-      { id: 'lite-invoice-web', group: 'Lite Invoice' },
-      { id: 'tracker-core', group: 'Tracker' },
-      { id: 'lite-invoice-mobile', group: 'Lite Invoice' },
+      { id: 'shop-web', group: 'Shop' },
+      { id: 'notes-core', group: 'Notes' },
+      { id: 'shop-mobile', group: 'Shop' },
     ]);
     expect([...groups].map(([group, ps]) => [group, ps.map((p) => p.id)])).toEqual([
-      ['Tracker', ['tracker-core', 'tracker-mobile']],
-      ['Lite Invoice', ['lite-invoice-mobile', 'lite-invoice-web']],
+      ['Notes', ['notes-core', 'notes-mobile']],
+      ['Shop', ['shop-mobile', 'shop-web']],
       ['Other', ['loose']],
     ]);
   });

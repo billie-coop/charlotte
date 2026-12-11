@@ -4,10 +4,10 @@
  *
  * ```md
  * ---
- * tidings: minor
- * sundowner: minor
+ * calendar: minor
+ * clock: minor
  * ---
- * Tide and sunset times follow your time zone when you travel.
+ * Times follow your time zone when you travel.
  * ```
  *
  * `none` says a change touches a product with nothing to tell its users; it
@@ -18,7 +18,7 @@ import { BUMPS, type Bump } from './semver';
 export type ChangeKind = Bump | 'none';
 
 export interface ChangeFile {
-  /** File name inside the changes folder, e.g. `quiet-tide-times.md`. */
+  /** File name inside the changes folder, e.g. `quiet-sync-times.md`. */
   readonly name: string;
   readonly products: ReadonlyMap<string, ChangeKind>;
   readonly note: string;
@@ -70,7 +70,7 @@ export const withoutProduct = (change: ChangeFile, product: string): ChangeFile 
   return products.size === 0 ? undefined : { ...change, products };
 };
 
-/** A short kebab-case file name from a note, e.g. "Tide times follow…" → `tide-times-follow`. */
+/** A short kebab-case file name from a note, e.g. "Times follow your…" → `times-follow-your`. */
 export const slugFromNote = (note: string): string => {
   const words = note
     .toLowerCase()

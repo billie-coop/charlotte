@@ -83,7 +83,7 @@ function Footer() {
   return (
     <footer className="site-container site-footer">
       <p>
-        Made at <a href="https://github.com/billie-coop">Billie co-op</a> · Not released yet
+        Made at <a href="https://github.com/billie-coop">Billie co-op</a>
       </p>
       <nav aria-label="Billie co-op projects">
         <a href="https://billie-coop.github.io/seaq/">seaq</a>

@@ -25,18 +25,18 @@ One Markdown file per change, in `.charlotte/changes/`, in the [Changesets](http
 
 ```md
 ---
-tidings: minor
-sundowner: minor
+calendar: minor
+clock: minor
 ---
 
-Tide and sunset times follow your time zone when you travel.
+Times follow your time zone when you travel.
 ```
 
 - `patch`, `minor` or `major` per product. A release takes the largest pending one. A major also needs `--major`.
 - `none` says the change touches a product and users won't notice. It passes the check and never causes a release.
 - The note is what users read in the changelog and the release notes.
 
-`charlotte add tracker-mobile:minor --note "Pads light up on the beat."` writes one.
+`charlotte add notes-mobile:minor --note "Search remembers your last query."` writes one.
 
 ## Config
 
@@ -46,39 +46,39 @@ Tide and sunset times follow your time zone when you travel.
 {
   "forge": { "adapter": "github" },
   "products": {
-    "tidings": {
-      "name": "Tidings",
-      "description": "Offline iOS app for the tide",
+    "calendar": {
+      "name": "Calendar",
+      "description": "Calendar app for phones",
       "labels": ["brewing", "mobile"],
-      "paths": ["apps/tidings/**"],
+      "paths": ["apps/calendar/**"],
       "versionFiles": [
-        { "file": "apps/tidings/build.zig.zon", "format": "zon" },
-        { "file": "apps/tidings/package.json", "format": "json" }
+        { "file": "apps/calendar/build.zig.zon", "format": "zon" },
+        { "file": "apps/calendar/package.json", "format": "json" }
       ],
-      "changelog": "apps/tidings/CHANGELOG.md",
+      "changelog": "apps/calendar/CHANGELOG.md",
       "minimumBump": "minor"
     }
   }
 }
 ```
 
-| Field            | Meaning                                                                                                                                                                                                                                                         |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`           | For people; the product id when left out.                                                                                                                                                                                                                       |
-| `description`    | One line for people on what the product is. charlotte doesn't use it.                                                                                                                                                                                           |
-| `labels`         | Free-form strings, to sort products however suits you: by status, team or platform. charlotte gives them no meaning; `charlotte status --label <label>` lists only the products that have it, and `dash` filters by them.                                       |
-| `group`          | Optional, free-form: products with the same group are listed together by `status` and `dash` ("Lite Invoice"), sorted by id; the rest come last under Other. charlotte gives it no meaning.                                                                     |
-| `tagPrefix`      | `<id>-v` when left out, so tags are `tracker-mobile-v1.21.0`. charlotte tracks a product from its first release under its id: tags from before, or under an old name, are only git history, and a product with none has no production deploy until it releases. |
-| `paths`          | Globs (`**` crosses folders). A branch that changes a file under them needs a change file for the product.                                                                                                                                                      |
-| `versionFiles`   | Where the version lives ([formats](#version-formats)). The first is the source of truth; all must agree, apart from [derived fields](#derived-fields).                                                                                                          |
-| `changelog`      | The product's changelog, newest release first.                                                                                                                                                                                                                  |
-| `minimumBump`    | The smallest release, e.g. `minor` for an app that ships only through a store. `patch` when left out.                                                                                                                                                           |
-| `bumpConditions` | Scripts that say a release must be at least a given size ([Bump conditions](#bump-conditions)).                                                                                                                                                                 |
-| `prerelease`     | Pre-release stages and the one releases are cut in now ([Pre-releases](#pre-releases)).                                                                                                                                                                         |
-| `releaseAfter`   | Products that release first, such as a library an app compiles in: `version` refuses while one of them has pending change files ([The rules](#the-rules)).                                                                                                      |
-| `changeFiles`    | `optional` lets a branch change the product without a change file: for a site deployed on every push and released now and then. `required` when left out.                                                                                                       |
-| `deploy`         | What the product deploys, by target name ([Deploys](#deploys)).                                                                                                                                                                                                 |
-| `forge`          | Where `charlotte release` publishes, and what `dash` links commits to: `github` or `none`.                                                                                                                                                                      |
+| Field            | Meaning                                                                                                                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`           | For people; the product id when left out.                                                                                                                                                                                                                     |
+| `description`    | One line for people on what the product is. charlotte doesn't use it.                                                                                                                                                                                         |
+| `labels`         | Free-form strings, to sort products however suits you: by status, team or platform. charlotte gives them no meaning; `charlotte status --label <label>` lists only the products that have it, and `dash` filters by them.                                     |
+| `group`          | Optional, free-form: products with the same group are listed together by `status` and `dash` ("Shop"), sorted by id; the rest come last under Other. charlotte gives it no meaning.                                                                           |
+| `tagPrefix`      | `<id>-v` when left out, so tags are `notes-mobile-v1.21.0`. charlotte tracks a product from its first release under its id: tags from before, or under an old name, are only git history, and a product with none has no production deploy until it releases. |
+| `paths`          | Globs (`**` crosses folders). A branch that changes a file under them needs a change file for the product.                                                                                                                                                    |
+| `versionFiles`   | Where the version lives ([formats](#version-formats)). The first is the source of truth; all must agree, apart from [derived fields](#derived-fields).                                                                                                        |
+| `changelog`      | The product's changelog, newest release first.                                                                                                                                                                                                                |
+| `minimumBump`    | The smallest release, e.g. `minor` for an app that ships only through a store. `patch` when left out.                                                                                                                                                         |
+| `bumpConditions` | Scripts that say a release must be at least a given size ([Bump conditions](#bump-conditions)).                                                                                                                                                               |
+| `prerelease`     | Pre-release stages and the one releases are cut in now ([Pre-releases](#pre-releases)).                                                                                                                                                                       |
+| `releaseAfter`   | Products that release first, such as a library an app compiles in: `version` refuses while one of them has pending change files ([The rules](#the-rules)).                                                                                                    |
+| `changeFiles`    | `optional` lets a branch change the product without a change file: for a site deployed on every push and released now and then. `required` when left out.                                                                                                     |
+| `deploy`         | What the product deploys, by target name ([Deploys](#deploys)).                                                                                                                                                                                               |
+| `forge`          | Where `charlotte release` publishes, and what `dash` links commits to: `github` or `none`.                                                                                                                                                                    |
 
 ### Version formats
 
@@ -172,7 +172,7 @@ While `stage` is set, `version` cuts `<base>-<stage>.<n>`. The change files stil
 
 - **Graduating** is taking `stage` out of the config and releasing, with a change file like any release: its note leads the full release's section.
 - **A release always goes up**, so a later stage, or a bigger bump, is the only way on.
-- **Tags** are `<prefix><version>` (`nadia-ui-v0.2.0-alpha.1`), and every comparison uses SemVer's order: `0.2.0` is newer than `0.2.0-rc.3`, for production's newest release, rollbacks, `atLeast` and the bump conditions' last tag.
+- **Tags** are `<prefix><version>` (`ui-kit-v0.2.0-alpha.1`), and every comparison uses SemVer's order: `0.2.0` is newer than `0.2.0-rc.3`, for production's newest release, rollbacks, `atLeast` and the bump conditions' last tag.
 - **The changelog** has a section per release. A full release's notes (`charlotte notes`, and so `charlotte release`) add its pre-releases' sections under it, so they cover the whole cycle. `charlotte release` marks a pre-release as one on the forge.
 - **Production deploys** take a pre-release tag like any release. The command gets `CHARLOTTE_PRERELEASE` (`rc.2`, or empty for a full release) to pick its channel: TestFlight only, `npm publish --tag next`, a beta feed.
 
