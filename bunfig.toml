@@ -1,0 +1,15 @@
+[install]
+# Pin exact versions, and only install releases at least two weeks old
+# (a guard against compromised releases).
+exact = true
+minimumReleaseAge = 1209600
+# Effect is pinned on purpose (4.1.6, the version every Billie Co-op repo
+# uses); it and the undici and ws releases it requires can be newer than two
+# weeks.
+minimumReleaseAgeExcludes = [
+  "effect",
+  "@effect/platform-node",
+  "@effect/platform-node-shared",
+  "undici",
+  "ws",
+]

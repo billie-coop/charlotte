@@ -1,0 +1,216 @@
+/** `status`, `check` and `add`: what's pending, whether a branch is ready, and writing a change file. */
+import { Effect, Option } from 'effect';
+import { CHANGES_DIR, nameOf, type Product, STAGING_REFS } from '../config';
+import {
+  type ChangeFile,
+  type ChangeKind,
+  formatChangeFile,
+  parseChangeFile,
+  slugFromNote,
+} from '../core/changes';
+import { type ConditionOutcome, checkBranch, decideRelease } from '../core/policy';
+import type { Bump } from '../core/semver';
+import { CheckFailed, ConfigError } from '../errors';
+import { Repo } from '../ports/Repo';
+import { evaluateConditions } from './conditions';
+import { readCurrentVersion } from './version';
+import { loadConfig, readChanges, readFileIfExists, writeFile } from './workspace';
+
+/** What would release next. */
+export type NextRelease =
+  | { readonly _tag: 'Release'; readonly version: string; readonly bump: Bump }
+  | { readonly _tag: 'Refused'; readonly reason: string }
+  | { readonly _tag: 'Nothing' };
+
+/** Where the staging commit sits against the main branch on the remote. */
+export type StagingStatus =
+  | { readonly _tag: 'NoDeploy' }
+  | { readonly _tag: 'NotCompared'; readonly commit: string }
+  | {
+      readonly _tag: 'Compared';
+      readonly commit: string;
+      /** The main branch holds the commit. */
+      readonly onMain: boolean;
+      /** Every remote branch that holds it. */
+      readonly branches: readonly string[];
+      /** Commits on main since the commit's merge base. */
+      readonly behind: number;
+    };
+
+/** One deploy target's staging. */
+export interface TargetStaging {
+  readonly target: string;
+  readonly staging: StagingStatus;
+}
+
+export interface ProductStatus {
+  readonly id: string;
+  readonly name: string;
+  readonly labels: readonly string[];
+  readonly group?: string;
+  readonly current: string;
+  readonly pending: number;
+  /** From the change files and `minimumBump`; bump conditions are left to `version` and `check`. */
+  readonly next: NextRelease;
+  /** Each target with a staging deploy, in config order; left out when there's none. */
+  readonly staging?: readonly TargetStaging[];
+}
+
+const noDeploy: StagingStatus = { _tag: 'NoDeploy' };
+
+export const stagingOf = Effect.fnUntraced(function* (options: {
+  readonly commit: string | undefined;
+  readonly main: string;
+  readonly remote: string;
+  readonly branch: string;
+}) {
+  const { commit } = options;
+  if (commit === undefined) return noDeploy;
+  const compared = yield* (yield* Repo)
+    .compare({ commit, base: options.main, remote: options.remote })
+    .pipe(Effect.option);
+  return Option.match(compared, {
+    onNone: (): StagingStatus => ({ _tag: 'NotCompared', commit }),
+    onSome: ({ behind, branches }): StagingStatus => ({
+      _tag: 'Compared',
+      commit,
+      onMain: branches.includes(options.branch),
+      branches,
+      behind,
+    }),
+  });
+});
+
+/** Each of the product's staging targets, from the local copies of its refs (`refsUnder(STAGING_REFS)`). */
+export const stagingByTarget = Effect.fnUntraced(function* (options: {
+  readonly id: string;
+  readonly product: Product;
+  readonly staged: ReadonlyMap<string, string>;
+  readonly main: string;
+  readonly remote: string;
+  readonly branch: string;
+}) {
+  const out: TargetStaging[] = [];
+  for (const [target, step] of Object.entries(options.product.deploy ?? {})) {
+    if (!step.staging) continue;
+    out.push({
+      target,
+      staging: yield* stagingOf({
+        commit: options.staged.get(`${options.id}/${target}`),
+        main: options.main,
+        remote: options.remote,
+        branch: options.branch,
+      }),
+    });
+  }
+  return out;
+});
+
+export const status = Effect.fn('Charlotte.status')(function* (options: {
+  readonly remote: string;
+  readonly branch: string;
+  /** Only the products with this label. */
+  readonly label?: string;
+  /** Fetch the deploy refs and the branch first; otherwise use the copies from the last fetch. */
+  readonly fetch?: boolean;
+}) {
+  const repo = yield* Repo;
+  const config = yield* loadConfig();
+  const local = `refs/remotes/${options.remote}/${options.branch}`;
+  // Without the remote, the local copies of the refs and the branch still say something.
+  const fetched = options.fetch
+    ? yield* repo.fetchDeployRefs(options).pipe(
+        Effect.map((main) => ({ main, problem: undefined })),
+        Effect.catch((e) => Effect.succeed({ main: local, problem: e.message })),
+      )
+    : { main: local, problem: undefined };
+  const lastFetched = yield* repo.lastFetched;
+  const staged = yield* repo.refsUnder(STAGING_REFS);
+  const changes: ChangeFile[] = (yield* readChanges()).flatMap((r) =>
+    r._tag === 'Parsed' ? [r.change] : [],
+  );
+  const out: ProductStatus[] = [];
+  for (const [id, product] of Object.entries(config.products)) {
+    if (options.label !== undefined && !product.labels?.includes(options.label)) continue;
+    const current = yield* readCurrentVersion(id, product);
+    const decision = decideRelease({
+      id,
+      product,
+      currentVersion: current,
+      changes,
+      conditions: [],
+      allowMajor: true,
+    });
+    const staging = yield* stagingByTarget({
+      id,
+      product,
+      staged,
+      main: fetched.main,
+      remote: options.remote,
+      branch: options.branch,
+    });
+    out.push({
+      id,
+      name: nameOf(id, product),
+      labels: product.labels ?? [],
+      ...(product.group ? { group: product.group } : {}),
+      current,
+      pending: changes.filter((c) => c.products.has(id)).length,
+      next:
+        decision._tag === 'Release'
+          ? { _tag: 'Release', version: decision.version, bump: decision.bump }
+          : decision._tag === 'Refused'
+            ? { _tag: 'Refused', reason: decision.reasons[0] ?? '' }
+            : { _tag: 'Nothing' },
+      ...(staging.length > 0 ? { staging } : {}),
+    });
+  }
+  return { products: out, fetchProblem: fetched.problem, lastFetched };
+});
+
+export const check = Effect.fn('Charlotte.check')(function* (options: { readonly base: string }) {
+  const repo = yield* Repo;
+  const config = yield* loadConfig();
+  const changedFiles = yield* repo.changedSince(options.base);
+  const parsed = yield* readChanges();
+  const touchedChangeFiles = changedFiles
+    .filter((f) => f.startsWith(`${CHANGES_DIR}/`))
+    .map((f) => f.slice(CHANGES_DIR.length + 1));
+  const conditions = new Map<string, readonly ConditionOutcome[]>();
+  for (const [id, product] of Object.entries(config.products)) {
+    if (product.bumpConditions?.length) conditions.set(id, yield* evaluateConditions(id, product));
+  }
+  const result = checkBranch({
+    config,
+    changedFiles,
+    parsed,
+    touchedChangeFiles,
+    conditions,
+    changesDir: CHANGES_DIR,
+  });
+  if (result.problems.length > 0) return yield* new CheckFailed({ problems: result.problems });
+  return result;
+});
+
+/** Writes `.charlotte/changes/<slug>.md`, numbering the name if it's taken. */
+export const add = Effect.fn('Charlotte.add')(function* (options: {
+  readonly products: ReadonlyMap<string, ChangeKind>;
+  readonly note: string;
+  readonly name?: string | undefined;
+}) {
+  const config = yield* loadConfig();
+  for (const id of options.products.keys()) {
+    if (!config.products[id])
+      return yield* new ConfigError({ message: `"${id}" is not a product` });
+  }
+  const text = formatChangeFile(options.products, options.note);
+  const checked = parseChangeFile('new.md', text);
+  if (checked._tag === 'Invalid')
+    return yield* new ConfigError({ message: `the change file ${checked.reason}` });
+  const base = options.name ?? slugFromNote(options.note);
+  let path = `${CHANGES_DIR}/${base}.md`;
+  for (let n = 2; (yield* readFileIfExists(path)) !== undefined; n++)
+    path = `${CHANGES_DIR}/${base}-${n}.md`;
+  yield* writeFile(path, text);
+  return path;
+});
