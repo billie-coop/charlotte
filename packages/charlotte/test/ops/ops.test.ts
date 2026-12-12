@@ -311,6 +311,47 @@ describe('check', () => {
     commitAll('note');
     expect(await runOk(check({ base: 'main' }))).toMatchObject({ problems: [], touched: ['zig'] });
   });
+
+  it("doesn't count files a !pattern leaves out, or a change only to keys the product ignores", async () => {
+    write(
+      '.charlotte/config.json',
+      JSON.stringify(
+        {
+          ...config,
+          products: {
+            ...config.products,
+            app: {
+              ...config.products.app,
+              paths: ['apps/app/**', '!apps/app/**/*.test.ts'],
+              ignore: [{ files: 'apps/*/package.json', format: 'json', keys: ['devDependencies'] }],
+            },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    commitAll('filters');
+    git('checkout', '-q', '-b', 'feature');
+    write('apps/app/src/a.test.ts', 'test\n');
+    const manifest = JSON.parse(read('apps/app/package.json')) as Record<string, unknown>;
+    write(
+      'apps/app/package.json',
+      JSON.stringify({ ...manifest, devDependencies: { lint: '1.0.0' } }, null, 2),
+    );
+    commitAll('tests and a dev dependency');
+    expect(await runOk(check({ base: 'main' }))).toMatchObject({
+      problems: [],
+      touched: [],
+      notCounted: [{ product: 'app', file: 'apps/app/package.json', keys: ['devDependencies'] }],
+    });
+    write(
+      'apps/app/package.json',
+      JSON.stringify({ ...manifest, dependencies: { sdk: '59.0.0' } }, null, 2),
+    );
+    commitAll('a runtime dependency');
+    expect(Exit.isFailure(await runExit(check({ base: 'main' })))).toBe(true);
+  });
 });
 
 describe('status', () => {

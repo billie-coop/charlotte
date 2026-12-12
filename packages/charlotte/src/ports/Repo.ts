@@ -9,6 +9,8 @@ export class Repo extends Context.Service<
     readonly root: Effect.Effect<string, RepoError>;
     /** Files changed between the merge base of `base` and HEAD, and HEAD. */
     readonly changedSince: (base: string) => Effect.Effect<readonly string[], RepoError>;
+    /** The commit `changedSince(base)` compares HEAD with. */
+    readonly mergeBase: (base: string) => Effect.Effect<string, RepoError>;
     /** Files that differ from HEAD in the working tree, untracked ones included. */
     readonly uncommitted: Effect.Effect<readonly string[], RepoError>;
     readonly tagExists: (tag: string) => Effect.Effect<boolean, RepoError>;

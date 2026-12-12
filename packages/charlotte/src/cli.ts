@@ -158,9 +158,14 @@ const checkCommand = Command.make(
             ? 'Change files: this branch touches no product.'
             : `Change files: OK for ${result.touched.join(', ')}.`;
         const warnings = result.warnings.map((w) => `Warning: ${w}`);
+        const notes = result.notCounted.map(
+          (n) => `Not counted for ${n.product}: ${n.file} (only ${n.keys.join(', ')} changed)`,
+        );
         return Effect.andThen(
-          Console.log([text, ...warnings].join('\n')),
-          appendSummary(summary, [`### ${text}`, ...warnings].join('\n\n')).pipe(Effect.orDie),
+          Console.log([text, ...notes, ...warnings].join('\n')),
+          appendSummary(summary, [`### ${text}`, ...notes, ...warnings].join('\n\n')).pipe(
+            Effect.orDie,
+          ),
         );
       }),
       reported(summary),

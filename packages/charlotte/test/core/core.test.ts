@@ -28,6 +28,7 @@ import {
   withRecord,
 } from '../../src/core/deploy';
 import { matchesAny } from '../../src/core/glob';
+import { sameIgnoringKeys } from '../../src/core/ignore';
 import { groupProducts } from '../../src/core/groups';
 import {
   type ConditionOutcome,
@@ -218,6 +219,38 @@ describe('globs', () => {
     expect(matchesAny('packages/time-core/x.swift', ['packages/time-core/**/*.swift'])).toBe(true);
     expect(matchesAny('apps/a/b.ts', ['apps/*/b.ts'])).toBe(true);
     expect(matchesAny('apps/a/c/b.ts', ['apps/*/b.ts'])).toBe(false);
+  });
+
+  it('leaves out what a !pattern matches, wherever it is in the list', () => {
+    const paths = ['!packages/x/**/*.test.ts', 'packages/x/**', '!packages/x/README.md'];
+    expect(matchesAny('packages/x/src/a.ts', paths)).toBe(true);
+    expect(matchesAny('packages/x/src/a.test.ts', paths)).toBe(false);
+    expect(matchesAny('packages/x/README.md', paths)).toBe(false);
+    expect(matchesAny('packages/x/src/a.ts', ['!packages/y/**'])).toBe(false);
+  });
+});
+
+describe('ignored keys', () => {
+  const pkg = (o: Record<string, unknown>) => JSON.stringify({ name: 'x', version: '1.0.0', ...o });
+  it('counts a JSON file the same once the keys are removed, in any key order', () => {
+    const keys = ['devDependencies', 'scripts.lint'];
+    expect(
+      sameIgnoringKeys(
+        pkg({ devDependencies: { a: '1' }, scripts: { lint: 'a', build: 'b' } }),
+        JSON.stringify({ scripts: { build: 'b', lint: 'c' }, version: '1.0.0', name: 'x' }),
+        keys,
+      ),
+    ).toBe(true);
+    expect(sameIgnoringKeys(pkg({}), pkg({ dependencies: { a: '1' } }), keys)).toBe(false);
+    expect(
+      sameIgnoringKeys(pkg({ scripts: { build: 'b' } }), pkg({ scripts: { build: 'c' } }), keys),
+    ).toBe(false);
+  });
+
+  it('counts a file added, deleted or that will not parse as changed', () => {
+    expect(sameIgnoringKeys(undefined, pkg({}), ['devDependencies'])).toBe(false);
+    expect(sameIgnoringKeys(pkg({}), undefined, ['devDependencies'])).toBe(false);
+    expect(sameIgnoringKeys('{', pkg({}), ['devDependencies'])).toBe(false);
   });
 });
 
