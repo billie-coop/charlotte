@@ -78,6 +78,7 @@ Times follow your time zone when you travel.
 | `prerelease`     | Pre-release stages and the one releases are cut in now ([Pre-releases](#pre-releases)).                                                                                                                                                                                                                      |
 | `releaseAfter`   | Products that release first, such as a library an app compiles in: `version` refuses while one of them has pending change files ([The rules](#the-rules)).                                                                                                                                                   |
 | `changeFiles`    | `optional` lets a branch change the product without a change file: for a site deployed on every push and released now and then. `required` when left out.                                                                                                                                                    |
+| `generate`       | Files built from the version outside `versionFiles`, such as test fixtures that embed it: `{ "command": ["bun", "run", "regenerate"], "files": ["conformance/*.json"] }`. `version` runs `command` from the root once the version files are written, with `CHARLOTTE_PRODUCT`, `CHARLOTTE_VERSION`, `CHARLOTTE_PREVIOUS_VERSION` and `CHARLOTTE_TAG`. The changed files that match the `files` globs go into the release commit; any other file that changes, or a failing command, stops the release. `version --dry-run` doesn't run it. |
 | `deploy`         | What the product deploys, by target name ([Deploys](#deploys)).                                                                                                                                                                                                                                              |
 | `release`        | The command `charlotte release` runs to publish a release, e.g. `["npx", "--no-install", "charlotte-github", "release"]` ([Releases on a forge](#releases-on-a-forge)). Left out, nothing is published.                                                                                                      |
 | `commitUrl`      | A commit's page, with `{commit}` for its hash, for `dash` and deploy output. Left out, it's the remote's web address plus `/commit/{commit}`, which GitHub, GitLab and Gitea all serve.                                                                                                                      |
@@ -247,6 +248,64 @@ In [12-factor](https://12factor.net/build-release-run) terms a _release_ is a de
 | `rollback`              | `redeploy` (the default): `--rollback` runs the same command at an older tag. `refuse`: no rollback, for store releases and forward-only migrations.                                                                                                                                                                                                                                                                                    |
 | `identity`              | `tag` (the default): production deploys only the product's newest release tag. `commit`: only the newest commit on main, for a deploy of data that changes between releases; no rollback.                                                                                                                                                                                                                                               |
 | `dependsOn`             | Production deploys that must be live first: another `product`'s, or with only `target`, another target of this product. `atLeast`: that version or newer, in SemVer's order (`1.0.0-rc.3` is older than `1.0.0`). `match`: a template, as for [derived fields](#derived-fields); the live version must render the same as the one being deployed, so `{major}.{minor}` asks for the same minor. charlotte checks; it sequences nothing. |
+
+### npm
+
+`charlotte-npm publish`, part of `@billie-coop/charlotte`, is a deploy command for an npm package:
+
+```json
+"npm": {
+  "production": {
+    "adapter": "command",
+    "command": ["npx", "--no-install", "charlotte-npm", "publish", "--package", "packages/calendar-kit", "--build", "bun run build", "--provenance"],
+    "dryRun": "command",
+    "from": "ci",
+    "rollback": "refuse"
+  }
+}
+```
+
+In order, it:
+
+1. checks that `package.json` holds `CHARLOTTE_VERSION` and that the version isn't on npm yet;
+2. runs `--build`;
+3. packs, leaving `devDependencies` out of the packed `package.json` (the file is put back afterwards), and refuses a leftover `workspace:` or `catalog:` version;
+4. installs the tarball in an empty project, then imports it (ESM) and requires it (CommonJS), and runs `--smoke` there;
+5. publishes that tarball: a full release to `latest`, a pre-release (`CHARLOTTE_PRERELEASE`) to `next`.
+
+With `CHARLOTTE_DRY_RUN=1` (`deploy --dry-run` and `"dryRun": "command"`) it goes as far as `npm publish --dry-run`.
+
+| Flag               | Meaning                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------ |
+| `--package`        | The package's folder. Required.                                                                        |
+| `--build`          | A shell command run before packing.                                                                    |
+| `--pack`           | `npm` (the default), or `bun`, which writes out `catalog:` and `workspace:` versions.                  |
+| `--imports`        | How the try-out project loads the package: `esm,cjs` (the default), `esm`, `cjs`, or `none` for a CLI. |
+| `--smoke`          | A shell command run in the try-out project, e.g. `"npx my-cli --version"`.                             |
+| `--access`         | `public` (the default) or `restricted`.                                                                |
+| `--prerelease-tag` | The dist-tag for a pre-release; `next` by default.                                                     |
+| `--provenance`     | Publish with `--provenance`, for npm trusted publishing from a CI npm supports.                        |
+| after `--`         | Added to `npm publish`.                                                                                |
+
+To do it differently, write your own script from the same steps. `@billie-coop/charlotte/npm` exports each one as an async function: `readPackage`, `checkVersion`, `checkUnpublished`, `pack`, `checkPackedVersions`, `tryTarball`, `distTag`, `publish`, and `publishPackage` for all of them. `deployEnv()` from `@billie-coop/charlotte` reads the `CHARLOTTE_*` variables:
+
+```js
+import { deployEnv } from '@billie-coop/charlotte';
+import {
+  checkUnpublished,
+  pack,
+  publish,
+  readPackage,
+  tryTarball,
+} from '@billie-coop/charlotte/npm';
+
+const env = deployEnv();
+const { name, version } = await readPackage('packages/calendar-kit');
+await checkUnpublished({ name, version });
+const tarball = await pack({ dir: 'packages/calendar-kit', destination: 'out', tool: 'bun' });
+await tryTarball({ tarball, name, dir: 'out/try', imports: ['esm'] });
+await publish({ tarball, tag: env.prerelease ? 'next' : 'latest', dryRun: env.dryRun });
+```
 
 ### A docs site
 

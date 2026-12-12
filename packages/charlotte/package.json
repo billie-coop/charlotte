@@ -24,7 +24,8 @@
   },
   "bin": {
     "charlotte": "./dist/cli.js",
-    "charlotte-github": "./dist/github-cli.js"
+    "charlotte-github": "./dist/github-cli.js",
+    "charlotte-npm": "./dist/npm-cli.js"
   },
   "files": [
     "dist",
@@ -43,6 +44,10 @@
     "./github": {
       "types": "./dist/github.d.ts",
       "default": "./dist/github.js"
+    },
+    "./npm": {
+      "types": "./dist/npm.d.ts",
+      "default": "./dist/npm.js"
     }
   },
   "scripts": {

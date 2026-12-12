@@ -55,7 +55,12 @@ export const renderSection = (options: {
   readonly date: string;
   readonly changes: readonly ChangeFile[];
 }): string => {
-  const notes = options.changes.map((c) => bullet(c.note));
+  // A note of several paragraphs or a list is followed by a blank line, as Markdown
+  // formatters (Oxfmt, Prettier) write it, so the changelog passes a format check.
+  const notes = options.changes.map((c, i) => {
+    const text = bullet(c.note);
+    return i < options.changes.length - 1 && text.includes('\n\n') ? `${text}\n` : text;
+  });
   return `## ${options.version} (${options.date})\n\n${notes.join('\n')}\n`;
 };
 

@@ -190,6 +190,18 @@ export const Product = Schema.Struct({
    * deployed on every push and released now and then. `required` when left out.
    */
   changeFiles: Schema.optionalKey(Schema.Literals(['required', 'optional'])),
+  /**
+   * Files built from the version, outside the version files: `version` runs
+   * `command` once the version files are written, and the changed files that
+   * match `files` go into the release commit. Any other file that changes
+   * stops the release.
+   */
+  generate: Schema.optionalKey(
+    Schema.Struct({
+      command: Command,
+      files: Schema.Array(NonEmpty).check(Schema.isMinLength(1)),
+    }),
+  ),
   /** What the product deploys, by target name (`site`, `stores`, `installer`…). */
   deploy: Schema.optionalKey(Schema.Record(Schema.String, DeployTarget)),
 });
