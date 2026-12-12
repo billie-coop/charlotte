@@ -14,7 +14,7 @@ import { commandDeployerLayer } from './adapters/commandDeployer';
 import { processCommandsLayer } from './adapters/commands';
 import { serveDash } from './adapters/dashServer';
 import { gitRepoLayer } from './adapters/git';
-import { githubForgeLayer, noForgeLayer } from './adapters/github';
+import { forgeLayer } from './adapters/forge';
 import type { ChangeKind } from './core/changes';
 import { ENVIRONMENTS, isEnvironment } from './core/deploy';
 import { BUMPS } from './core/semver';
@@ -277,11 +277,14 @@ const notesCommand = Command.make('notes', { tag: Argument.String('tag') }, ({ t
 const releaseCommand = Command.make('release', { tag: Argument.String('tag') }, ({ tag }) =>
   Effect.gen(function* () {
     const config = yield* loadConfig();
-    const forge = config.forge?.adapter === 'github' ? githubForgeLayer() : noForgeLayer;
-    const url = yield* publishRelease(tag).pipe(Effect.provide(forge));
-    yield* Console.log(url ? `Published ${url}` : 'No forge configured; nothing published');
+    const published = yield* publishRelease(tag).pipe(
+      Effect.provide(forgeLayer({ releaseCommand: config.release?.command })),
+    );
+    if (!published) yield* Console.log('No release command configured; nothing published');
   }).pipe(reported(Option.none())),
-).pipe(Command.withDescription('Publish a release on the forge, with its notes'));
+).pipe(
+  Command.withDescription("Publish a release with its notes, by the config's release command"),
+);
 
 const describeDeploy = (o: DeployOutcome): string => {
   const what = o.version
@@ -382,10 +385,6 @@ const deployCommand = Command.make(
           message: `"${environment}" is not an environment: ${ENVIRONMENTS.join(' or ')}`,
         });
       const env = process.env;
-      const runUrl =
-        env.GITHUB_SERVER_URL && env.GITHUB_REPOSITORY && env.GITHUB_RUN_ID
-          ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`
-          : undefined;
       const color = colorOn(process.stdout);
       // Once the checks are shown, a refusal needn't repeat them.
       let planned = false;
@@ -417,8 +416,7 @@ const deployCommand = Command.make(
           process.exitCode = 1;
         });
       const config = yield* loadConfig();
-      const forge =
-        config.forge?.adapter === 'github' ? githubForgeLayer({ remote }) : noForgeLayer;
+      const forge = forgeLayer({ remote, commitUrl: config.commitUrl });
       const outcome = yield* deploy({
         product,
         environment,
@@ -431,7 +429,12 @@ const deployCommand = Command.make(
         branch,
         noFetch,
         recordOut: Option.isSome(recordOut) ? yield* fromCwd(recordOut.value) : undefined,
-        context: { inCi: env.CI === 'true', actor: env.GITHUB_ACTOR, runUrl },
+        // The CI says who ran it and where: the actions set these from GitHub's context.
+        context: {
+          inCi: env.CI === 'true',
+          actor: env.CHARLOTTE_ACTOR || undefined,
+          runUrl: env.CHARLOTTE_RUN_URL || undefined,
+        },
         onEvent,
       }).pipe(Effect.catchTags({ DeployRefused: stopped, DeployFailed: stopped }));
       if (outcome === undefined) return;
@@ -468,12 +471,12 @@ const dashCommand = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      // The forge links change files to their commits; the config at start picks it.
+      // Change files link to their commits; the config at start says how, if it sets commitUrl.
       const config = yield* loadConfig().pipe(Effect.option);
-      const forge =
-        Option.isSome(config) && config.value.forge?.adapter === 'github'
-          ? githubForgeLayer({ remote: options.remote })
-          : noForgeLayer;
+      const forge = forgeLayer({
+        remote: options.remote,
+        commitUrl: Option.isSome(config) ? config.value.commitUrl : undefined,
+      });
       return yield* Effect.scoped(
         serveDash({
           ...options,

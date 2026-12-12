@@ -372,7 +372,6 @@ export function Overview({ section }: { section: string | undefined }) {
             The record isn't checked against the live services; a deploy outside charlotte makes it
             wrong.
           </li>
-          <li>GitHub is the only forge.</li>
           <li>One user, first merged on 9 December 2026.</li>
         </ul>
       </section>

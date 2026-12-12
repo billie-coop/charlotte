@@ -2,7 +2,7 @@ export * from './adapters/commandDeployer';
 export * from './adapters/commands';
 export * from './adapters/dashServer';
 export * from './adapters/git';
-export * from './adapters/github';
+export * from './adapters/forge';
 export * from './config';
 export * from './core/changelog';
 export * from './core/changes';

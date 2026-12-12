@@ -5,7 +5,9 @@ import { dirname, join } from 'node:path';
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import { Effect, Exit, Layer } from 'effect';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
+import { commandDeployerLayer } from '../../src/adapters/commandDeployer';
 import { processCommandsLayer } from '../../src/adapters/commands';
+import { forgeLayer } from '../../src/adapters/forge';
 import { gitRepoLayer } from '../../src/adapters/git';
 import { Forge } from '../../src/ports/Forge';
 import { check, status } from '../../src/ops/inspect';
@@ -16,7 +18,6 @@ import { version } from '../../src/ops/version';
 const nativeScript = `process.stdout.write(require('fs').readFileSync('apps/app/native.txt','utf8'))`;
 
 const config = {
-  forge: { adapter: 'github' },
   products: {
     app: {
       name: 'Demo App',
@@ -348,6 +349,37 @@ describe('status', () => {
 });
 
 describe('release', () => {
+  it("runs the config's release command with the release in its environment", async () => {
+    const out = join(dir, 'release.txt');
+    const script = `const fs = require('fs'); const e = process.env; fs.writeFileSync(${JSON.stringify(out)}, [e.CHARLOTTE_PRODUCT, e.CHARLOTTE_TAG, e.CHARLOTTE_VERSION, JSON.stringify(e.CHARLOTTE_PRERELEASE), e.CHARLOTTE_TITLE, fs.readFileSync(e.CHARLOTTE_NOTES_FILE, 'utf8')].join('|'))`;
+    write('.charlotte/changes/a.md', '---\nzig: minor\n---\nTimes follow your zone.\n');
+    commitAll('feat');
+    await releaseOf('zig');
+    const repo = gitRepoLayer(dir);
+    const forge = forgeLayer({ releaseCommand: ['node', '-e', script] }).pipe(
+      Layer.provide(commandDeployerLayer),
+      Layer.provideMerge(repo),
+      Layer.provideMerge(NodeServices.layer),
+    );
+    expect(await runOk(publishRelease('zig-v1.2.0').pipe(Effect.provide(forge)))).toBe(true);
+    expect(read('release.txt')).toBe(
+      'zig|zig-v1.2.0|1.2.0|""|zig 1.2.0|- Times follow your zone.\n',
+    );
+    expect(
+      await runOk(
+        publishRelease('zig-v1.2.0').pipe(
+          Effect.provide(
+            forgeLayer().pipe(
+              Layer.provide(commandDeployerLayer),
+              Layer.provideMerge(repo),
+              Layer.provideMerge(NodeServices.layer),
+            ),
+          ),
+        ),
+      ),
+    ).toBe(false);
+  });
+
   it('publishes the changelog section through the forge port', async () => {
     write('.charlotte/changes/a.md', '---\nzig: minor\n---\nTimes follow your zone.\n');
     commitAll('feat');
@@ -359,19 +391,21 @@ describe('release', () => {
         createRelease: (options) =>
           Effect.sync(() => {
             published.push(options);
-            return 'https://forge.example/r/1';
+            return true;
           }),
         commitUrl: () => Effect.undefined,
       }),
     );
-    const url = await runOk(publishRelease('zig-v1.2.0').pipe(Effect.provide(forge)));
-    expect(url).toBe('https://forge.example/r/1');
+    const done = await runOk(publishRelease('zig-v1.2.0').pipe(Effect.provide(forge)));
+    expect(done).toBe(true);
     expect(published).toEqual([
       {
+        product: 'zig',
         tag: 'zig-v1.2.0',
+        version: '1.2.0',
         title: 'zig 1.2.0',
         notes: '- Times follow your zone.',
-        prerelease: false,
+        prerelease: '',
       },
     ]);
   });
@@ -434,7 +468,7 @@ describe('release', () => {
         createRelease: (options) =>
           Effect.sync(() => {
             published.push(options);
-            return undefined;
+            return true;
           }),
         commitUrl: () => Effect.undefined,
       }),
@@ -442,9 +476,18 @@ describe('release', () => {
     await runOk(publishRelease('zig-v1.2.0-beta.0').pipe(Effect.provide(forge)));
     await runOk(publishRelease('zig-v1.2.0').pipe(Effect.provide(forge)));
     expect(published).toEqual([
-      { tag: 'zig-v1.2.0-beta.0', title: 'zig 1.2.0-beta.0', notes: '- Beta.', prerelease: true },
       {
+        product: 'zig',
+        tag: 'zig-v1.2.0-beta.0',
+        version: '1.2.0-beta.0',
+        title: 'zig 1.2.0-beta.0',
+        notes: '- Beta.',
+        prerelease: 'beta.0',
+      },
+      {
+        product: 'zig',
         tag: 'zig-v1.2.0',
+        version: '1.2.0',
         title: 'zig 1.2.0',
         notes: [
           '- Ready.',
@@ -452,7 +495,7 @@ describe('release', () => {
           '### 1.2.0-alpha.1\n\n- Alpha two.',
           '### 1.2.0-alpha.0\n\n- Alpha one.',
         ].join('\n\n'),
-        prerelease: false,
+        prerelease: '',
       },
     ]);
   });

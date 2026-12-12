@@ -207,11 +207,15 @@ export const Product = Schema.Struct({
 });
 export type Product = typeof Product.Type;
 
-export const ForgeConfig = Schema.Struct({ adapter: Schema.Literals(['github', 'none']) });
-
 export const CharlotteConfig = Schema.Struct({
   products: Schema.Record(Schema.String, Product),
-  forge: Schema.optionalKey(ForgeConfig),
+  /**
+   * Publishes a release for `charlotte release`, with `CHARLOTTE_TAG`, `CHARLOTTE_VERSION`,
+   * `CHARLOTTE_PRERELEASE`, `CHARLOTTE_TITLE` and `CHARLOTTE_NOTES_FILE` set.
+   */
+  release: Schema.optionalKey(Schema.Struct({ command: Command })),
+  /** A commit's page, with `{commit}`; `<the remote's web URL>/commit/{commit}` when left out. */
+  commitUrl: Schema.optionalKey(NonEmpty),
   /**
    * The IANA time zone that dates release sections (`America/Vancouver`). The
    * machine's own when left out, which is UTC on a CI runner.

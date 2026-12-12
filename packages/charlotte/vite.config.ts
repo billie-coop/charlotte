@@ -10,6 +10,8 @@ export default defineConfig({
     entry: {
       index: 'src/index.ts',
       cli: 'src/cli.ts',
+      github: 'src/github/index.ts',
+      'github-cli': 'src/github/cli.ts',
       npm: 'src/npm/index.ts',
       'npm-cli': 'src/npm/cli.ts',
     },
