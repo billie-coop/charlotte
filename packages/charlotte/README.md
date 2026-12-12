@@ -550,6 +550,55 @@ Run `charlotte check` on every pull request. For a release, one way to keep the 
 
 Where that separation doesn't matter to you, `charlotte push` and `charlotte release` do the second job's work in one install.
 
+### GitHub Actions
+
+charlotte has two composite actions for GitHub, used from charlotte's repository at a release tag. Each runs the charlotte your repository installs, so the CLI is the version your config was written for. The workflow checks out the full history (`fetch-depth: 0`), sets up its tools and installs its dependencies first.
+
+The pull request check:
+
+```yaml
+on: pull_request
+jobs:
+  change-files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with: { fetch-depth: 0 }
+      - uses: jdx/mise-action@v5
+      - run: bun install --frozen-lockfile
+      - uses: billie-coop/charlotte/packages/charlotte/src/github/check@v0.2.0
+```
+
+The release, run by hand from main, a dry run first:
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run: { type: boolean, default: true }
+      major: { type: boolean, default: false }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the release commit, its tag and the deploy records
+      id-token: write # npm trusted publishing
+      actions: write # a GitHub workflow deploy
+    steps:
+      - uses: actions/checkout@v6
+        with: { fetch-depth: 0 }
+      - uses: jdx/mise-action@v5
+      - run: bun install --frozen-lockfile
+      - uses: billie-coop/charlotte/packages/charlotte/src/github/release@v0.2.0
+        with:
+          product: calendar-kit
+          targets: npm docs
+          dry-run: ${{ inputs.dry-run }}
+          major: ${{ inputs.major }}
+```
+
+The release action verifies (`verify`, `bun run verify` by default), cuts the release (`charlotte version` and `commit`), pushes it, publishes the GitHub release and deploys it to each of `targets` in order. A dry run cuts the release on the runner only and runs each deploy with `--dry-run`; it pushes and publishes nothing. Its other inputs: `branch` (`main`), `check` (a command run on the release commit), `release` (`true`), `charlotte` (how to run it; `npx --no-install charlotte`) and `token`. It sets `CHARLOTTE_ACTOR` and `CHARLOTTE_RUN_URL` for the deploy records, and outputs the release's `tag` and `version`. The check action takes `base`, the pull request's base branch by default, and `charlotte`.
+
 ## Development
 
 The code is at [github.com/billie-coop/charlotte](https://github.com/billie-coop/charlotte). From its root:

@@ -1,0 +1,180 @@
+# charlotte's release, as a GitHub composite action: verify, cut the release
+# (version, changelog, change files used up), commit and tag it, push it,
+# publish the GitHub release and deploy it to its production targets.
+#
+#   - uses: billie-coop/charlotte/packages/charlotte/src/github/release@v<version>
+#     with:
+#       product: my-package
+#       targets: npm docs
+#       dry-run: ${{ inputs.dry-run }}
+#
+# The calling workflow sets the permissions (contents: write; id-token: write
+# for npm trusted publishing; actions: write for a workflow deploy), checks the
+# repository out with its full history (fetch-depth: 0), sets up its tools and
+# installs its dependencies, charlotte among them. The action runs that
+# installed charlotte, so the CLI is the version the config was written for.
+# Deploys record the run's actor and page (CHARLOTTE_ACTOR, CHARLOTTE_RUN_URL).
+#
+# A dry run cuts the release on the runner only, shows it, and runs each
+# target's deploy with --dry-run (a target with "dryRun": "command" goes as far
+# as it can without deploying); it pushes and publishes nothing.
+
+name: charlotte release
+description: Cut a release with charlotte, push it, publish it and deploy it
+
+inputs:
+  product:
+    description: The product to release, as named in .charlotte/config.json
+    required: true
+  targets:
+    description: The production deploy targets to deploy the release to, in order, separated by spaces; none when empty
+    required: false
+    default: ''
+  dry-run:
+    description: Cut the release on the runner and dry-run the deploys; push and publish nothing
+    required: false
+    default: 'true'
+  major:
+    description: Allow a major release
+    required: false
+    default: 'false'
+  branch:
+    description: The branch a release is cut from; a dry run may try another
+    required: false
+    default: main
+  verify:
+    description: The repository's checks, tests and build, run before the release is cut; none when empty
+    required: false
+    default: bun run verify
+  check:
+    description: Run on the release commit, so the files charlotte wrote pass the repository's checks; none when empty
+    required: false
+    default: ''
+  release:
+    description: Publish the release on the forge (charlotte release)
+    required: false
+    default: 'true'
+  charlotte:
+    description: How to run charlotte
+    required: false
+    default: npx --no-install charlotte
+  token:
+    description: The token for the GitHub release and for deploys that call GitHub (GITHUB_TOKEN and GH_TOKEN)
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  tag:
+    description: The release's tag
+    value: ${{ steps.commit.outputs.tag }}
+  version:
+    description: The release's version
+    value: ${{ steps.commit.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    # Inputs and expressions reach shell commands only through env, never
+    # pasted into the script, so no input or ref can run as a command.
+    - name: Require the release branch
+      if: ${{ inputs.dry-run != 'true' }}
+      shell: bash
+      env:
+        REF: ${{ github.ref }}
+        BRANCH: ${{ inputs.branch }}
+      run: |
+        if [[ "$REF" != "refs/heads/$BRANCH" ]]; then
+          echo "::error::A release is cut from $BRANCH (got $REF)"
+          exit 1
+        fi
+
+    - name: Set git identity
+      shell: bash
+      run: |
+        git config user.name 'github-actions[bot]'
+        git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+    - name: Verify
+      if: ${{ inputs.verify != '' }}
+      shell: bash
+      env:
+        VERIFY: ${{ inputs.verify }}
+      run: $VERIFY
+
+    - name: Version
+      shell: bash
+      env:
+        CHARLOTTE: ${{ inputs.charlotte }}
+        PRODUCT: ${{ inputs.product }}
+        MAJOR: ${{ inputs.major == 'true' && '--major' || '' }}
+      run: $CHARLOTTE version "$PRODUCT" $MAJOR --plan "$RUNNER_TEMP/charlotte-plan.json" --summary "$GITHUB_STEP_SUMMARY"
+
+    - name: Commit and tag
+      id: commit
+      shell: bash
+      env:
+        CHARLOTTE: ${{ inputs.charlotte }}
+      run: |
+        $CHARLOTTE commit --plan "$RUNNER_TEMP/charlotte-plan.json"
+        node -e '
+          const plan = require(process.argv[1]);
+          require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT, `tag=${plan.tag}\nversion=${plan.version}\n`);
+        ' "$RUNNER_TEMP/charlotte-plan.json"
+        git show --stat HEAD
+
+    - name: Check the release commit
+      if: ${{ inputs.check != '' }}
+      shell: bash
+      env:
+        CHECK: ${{ inputs.check }}
+      run: $CHECK
+
+    - name: Deploy (dry run)
+      if: ${{ inputs.dry-run == 'true' && inputs.targets != '' }}
+      shell: bash
+      env:
+        CHARLOTTE: ${{ inputs.charlotte }}
+        PRODUCT: ${{ inputs.product }}
+        TARGETS: ${{ inputs.targets }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+        GH_TOKEN: ${{ inputs.token }}
+        CHARLOTTE_ACTOR: ${{ github.actor }}
+        CHARLOTTE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        for TARGET in $TARGETS; do
+          $CHARLOTTE deploy "$PRODUCT" production --target "$TARGET" --dry-run --no-fetch
+        done
+
+    - name: Push the release commit and tag
+      if: ${{ inputs.dry-run != 'true' }}
+      shell: bash
+      env:
+        CHARLOTTE: ${{ inputs.charlotte }}
+      run: $CHARLOTTE push --plan "$RUNNER_TEMP/charlotte-plan.json"
+
+    - name: Publish the release
+      if: ${{ inputs.dry-run != 'true' && inputs.release == 'true' }}
+      shell: bash
+      env:
+        CHARLOTTE: ${{ inputs.charlotte }}
+        TAG: ${{ steps.commit.outputs.tag }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: $CHARLOTTE release "$TAG"
+
+    - name: Deploy
+      if: ${{ inputs.dry-run != 'true' && inputs.targets != '' }}
+      shell: bash
+      env:
+        CHARLOTTE: ${{ inputs.charlotte }}
+        PRODUCT: ${{ inputs.product }}
+        TARGETS: ${{ inputs.targets }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+        GH_TOKEN: ${{ inputs.token }}
+        CHARLOTTE_ACTOR: ${{ github.actor }}
+        CHARLOTTE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        for TARGET in $TARGETS; do
+          echo "::group::Deploy $PRODUCT to $TARGET"
+          $CHARLOTTE deploy "$PRODUCT" production --target "$TARGET"
+          echo "::endgroup::"
+        done
