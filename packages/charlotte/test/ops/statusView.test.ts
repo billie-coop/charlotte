@@ -81,6 +81,16 @@ describe('renderStatus', () => {
     );
   });
 
+  it('lists products flush, with no heading, when the config has no groups', () => {
+    const ungrouped = [product({ id: 'app', pending: 1 }), product({ id: 'site' })];
+    expect(renderStatus({ products: ungrouped, branch: 'main', color: false })).toBe(
+      [
+        'app     1.0.0  ⏭️ nothing to release  1 pending',
+        'site    1.0.0  ⏭️ nothing to release',
+      ].join('\n'),
+    );
+  });
+
   it('colours only when asked', () => {
     const plain = renderStatus({ products, branch: 'main', color: false });
     const coloured = renderStatus({ products, branch: 'main', color: true });
