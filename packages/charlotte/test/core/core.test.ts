@@ -28,6 +28,7 @@ import {
   withRecord,
 } from '../../src/core/deploy';
 import { matchesAny } from '../../src/core/glob';
+import { sameIgnoringKeys } from '../../src/core/ignore';
 import { groupProducts } from '../../src/core/groups';
 import {
   type ConditionOutcome,
@@ -219,6 +220,38 @@ describe('globs', () => {
     expect(matchesAny('apps/a/b.ts', ['apps/*/b.ts'])).toBe(true);
     expect(matchesAny('apps/a/c/b.ts', ['apps/*/b.ts'])).toBe(false);
   });
+
+  it('leaves out what a !pattern matches, wherever it is in the list', () => {
+    const paths = ['!packages/x/**/*.test.ts', 'packages/x/**', '!packages/x/README.md'];
+    expect(matchesAny('packages/x/src/a.ts', paths)).toBe(true);
+    expect(matchesAny('packages/x/src/a.test.ts', paths)).toBe(false);
+    expect(matchesAny('packages/x/README.md', paths)).toBe(false);
+    expect(matchesAny('packages/x/src/a.ts', ['!packages/y/**'])).toBe(false);
+  });
+});
+
+describe('ignored keys', () => {
+  const pkg = (o: Record<string, unknown>) => JSON.stringify({ name: 'x', version: '1.0.0', ...o });
+  it('counts a JSON file the same once the keys are removed, in any key order', () => {
+    const keys = ['devDependencies', 'scripts.lint'];
+    expect(
+      sameIgnoringKeys(
+        pkg({ devDependencies: { a: '1' }, scripts: { lint: 'a', build: 'b' } }),
+        JSON.stringify({ scripts: { build: 'b', lint: 'c' }, version: '1.0.0', name: 'x' }),
+        keys,
+      ),
+    ).toBe(true);
+    expect(sameIgnoringKeys(pkg({}), pkg({ dependencies: { a: '1' } }), keys)).toBe(false);
+    expect(
+      sameIgnoringKeys(pkg({ scripts: { build: 'b' } }), pkg({ scripts: { build: 'c' } }), keys),
+    ).toBe(false);
+  });
+
+  it('counts a file added, deleted or that will not parse as changed', () => {
+    expect(sameIgnoringKeys(undefined, pkg({}), ['devDependencies'])).toBe(false);
+    expect(sameIgnoringKeys(pkg({}), undefined, ['devDependencies'])).toBe(false);
+    expect(sameIgnoringKeys('{', pkg({}), ['devDependencies'])).toBe(false);
+  });
 });
 
 describe('changelog', () => {
@@ -232,6 +265,21 @@ describe('changelog', () => {
   });
   it('renders bullets in the order given', () => {
     expect(section).toBe('## 1.2.0 (2026-12-09)\n\n- First\n  more\n- Second\n');
+  });
+  it('puts a blank line after a note of several paragraphs or a list, as formatters do', () => {
+    const long = renderSection({
+      version: '1.2.0',
+      date: '2026-12-09',
+      changes: [
+        change('a.md', { t: 'minor' }, 'One.'),
+        change('b.md', { t: 'minor' }, 'Two:\n\n- a\n- b'),
+        change('c.md', { t: 'minor' }, 'Three.'),
+        change('d.md', { t: 'minor' }, 'Four.\n\nMore.'),
+      ],
+    });
+    expect(long).toBe(
+      '## 1.2.0 (2026-12-09)\n\n- One.\n- Two:\n\n  - a\n  - b\n\n- Three.\n- Four.\n\n  More.\n',
+    );
   });
   it('creates, then prepends', () => {
     const first = prependSection({ existing: undefined, title: 'Calendar changelog', section });

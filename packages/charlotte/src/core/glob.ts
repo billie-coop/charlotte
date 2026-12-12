@@ -1,7 +1,8 @@
 /**
  * Path globs for product paths: `**` crosses folders, `*` and `?` stay inside
  * one. Paths are repo-relative with forward slashes. A pattern without a glob
- * character matches that file or anything under that folder.
+ * character matches that file or anything under that folder. A pattern that
+ * starts with `!` leaves out what it matches, whatever its place in the list.
  */
 
 const escapeRegExp = (s: string): string => s.replace(/[.+^${}()|[\]\\]/g, '\\$&');
@@ -23,5 +24,9 @@ const toRegExp = (pattern: string): RegExp => {
   return new RegExp(`^${out}$`);
 };
 
+export const isNegated = (pattern: string): boolean => pattern.startsWith('!');
+
+/** A path matches when a pattern matches it and no `!pattern` does. */
 export const matchesAny = (path: string, patterns: readonly string[]): boolean =>
-  patterns.some((p) => toRegExp(p).test(path));
+  patterns.some((p) => !isNegated(p) && toRegExp(p).test(path)) &&
+  !patterns.some((p) => isNegated(p) && toRegExp(p.slice(1)).test(path));

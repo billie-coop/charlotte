@@ -158,9 +158,14 @@ const checkCommand = Command.make(
             ? 'Change files: this branch touches no product.'
             : `Change files: OK for ${result.touched.join(', ')}.`;
         const warnings = result.warnings.map((w) => `Warning: ${w}`);
+        const notes = result.notCounted.map(
+          (n) => `Not counted for ${n.product}: ${n.file} (only ${n.keys.join(', ')} changed)`,
+        );
         return Effect.andThen(
-          Console.log([text, ...warnings].join('\n')),
-          appendSummary(summary, [`### ${text}`, ...warnings].join('\n\n')).pipe(Effect.orDie),
+          Console.log([text, ...notes, ...warnings].join('\n')),
+          appendSummary(summary, [`### ${text}`, ...notes, ...warnings].join('\n\n')).pipe(
+            Effect.orDie,
+          ),
         );
       }),
       reported(summary),
@@ -227,10 +232,15 @@ const versionCommand = Command.make(
       if (Option.isSome(planFile)) yield* writePlan(yield* fromCwd(planFile.value), plan);
       const heading = `${dryRun ? 'Dry run: ' : ''}${plan.name} ${plan.previousVersion} → ${plan.version} (${plan.bump}), tag ${plan.tag}`;
       const files = plan.files.map((f) => `- \`${f}\``).join('\n');
-      yield* Console.log(`${heading}\n\n${plan.notes}\n\nFiles:\n${files}`);
+      const generate = plan.generate
+        ? dryRun
+          ? `\n\nWould run \`${plan.generate.join(' ')}\` and add the files it changes.`
+          : `\n\nRan \`${plan.generate.join(' ')}\`; the files it changed are listed.`
+        : '';
+      yield* Console.log(`${heading}\n\n${plan.notes}\n\nFiles:\n${files}${generate}`);
       yield* appendSummary(
         summary,
-        `### ${heading}\n\n${plan.notes}\n\n<details><summary>Files</summary>\n\n${files}\n</details>`,
+        `### ${heading}\n\n${plan.notes}\n\n<details><summary>Files</summary>\n\n${files}${generate}\n</details>`,
       ).pipe(Effect.orDie);
     }).pipe(reported(summary)),
 ).pipe(

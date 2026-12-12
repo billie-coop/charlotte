@@ -2,7 +2,7 @@
 charlotte: minor
 ---
 
-**Config change:** `"forge"` is replaced, and charlotte refuses a config that still has it, saying what to write instead. The core no longer knows GitHub: `charlotte release` runs a command, and `charlotte-github release` creates the GitHub release. Before:
+**Config change:** the `"forge"` key is removed. charlotte no longer reads it, and a config that still has it publishes no release, so replace it. The core no longer knows GitHub: `charlotte release` runs a command, and `charlotte-github release` creates the GitHub release. Before:
 
 ```json
 "forge": { "adapter": "github" },

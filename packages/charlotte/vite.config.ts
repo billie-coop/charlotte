@@ -12,6 +12,8 @@ export default defineConfig({
       cli: 'src/cli.ts',
       github: 'src/github/index.ts',
       'github-cli': 'src/github/cli.ts',
+      npm: 'src/npm/index.ts',
+      'npm-cli': 'src/npm/cli.ts',
     },
     format: ['esm'],
     platform: 'node',

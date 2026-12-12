@@ -312,6 +312,47 @@ describe('check', () => {
     commitAll('note');
     expect(await runOk(check({ base: 'main' }))).toMatchObject({ problems: [], touched: ['zig'] });
   });
+
+  it("doesn't count files a !pattern leaves out, or a change only to keys the product ignores", async () => {
+    write(
+      '.charlotte/config.json',
+      JSON.stringify(
+        {
+          ...config,
+          products: {
+            ...config.products,
+            app: {
+              ...config.products.app,
+              paths: ['apps/app/**', '!apps/app/**/*.test.ts'],
+              ignore: [{ files: 'apps/*/package.json', format: 'json', keys: ['devDependencies'] }],
+            },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    commitAll('filters');
+    git('checkout', '-q', '-b', 'feature');
+    write('apps/app/src/a.test.ts', 'test\n');
+    const manifest = JSON.parse(read('apps/app/package.json')) as Record<string, unknown>;
+    write(
+      'apps/app/package.json',
+      JSON.stringify({ ...manifest, devDependencies: { lint: '1.0.0' } }, null, 2),
+    );
+    commitAll('tests and a dev dependency');
+    expect(await runOk(check({ base: 'main' }))).toMatchObject({
+      problems: [],
+      touched: [],
+      notCounted: [{ product: 'app', file: 'apps/app/package.json', keys: ['devDependencies'] }],
+    });
+    write(
+      'apps/app/package.json',
+      JSON.stringify({ ...manifest, dependencies: { sdk: '59.0.0' } }, null, 2),
+    );
+    commitAll('a runtime dependency');
+    expect(Exit.isFailure(await runExit(check({ base: 'main' })))).toBe(true);
+  });
 });
 
 describe('status', () => {
@@ -378,15 +419,6 @@ describe('release', () => {
         ),
       ),
     ).toBe(false);
-  });
-
-  it('refuses a config with "forge", and says what to write instead', async () => {
-    write('.charlotte/config.json', JSON.stringify({ ...config, forge: { adapter: 'github' } }));
-    commitAll('old config');
-    const exit = await runExit(check({ base: 'HEAD' }));
-    expect(JSON.stringify(exit)).toContain(
-      '\\"release\\": { \\"command\\": [\\"npx\\", \\"--no-install\\", \\"charlotte-github\\", \\"release\\"] }',
-    );
   });
 
   it('publishes the changelog section through the forge port', async () => {
@@ -507,5 +539,59 @@ describe('release', () => {
         prerelease: '',
       },
     ]);
+  });
+});
+
+describe('generate', () => {
+  // Writes the version into gen/<product>.txt, and anything else it's told to.
+  const generator = (extra = '') =>
+    `const fs = require('fs'); fs.mkdirSync('gen', { recursive: true }); fs.writeFileSync('gen/' + process.env.CHARLOTTE_PRODUCT + '.txt', process.env.CHARLOTTE_VERSION + ' from ' + process.env.CHARLOTTE_PREVIOUS_VERSION + '\\n'); ${extra}`;
+  const withGenerate = (script: string, files = ['gen/*.txt']) => {
+    write(
+      '.charlotte/config.json',
+      JSON.stringify(
+        {
+          ...config,
+          products: {
+            ...config.products,
+            zig: { ...config.products.zig, generate: { command: ['node', '-e', script], files } },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    write('.charlotte/changes/a.md', '---\nzig: minor\n---\nA change.\n');
+    commitAll('feat');
+  };
+
+  it('runs after the version files are written, and the files it changes join the release', async () => {
+    withGenerate(generator());
+    const plan = await releaseOf('zig');
+    expect(plan.files).toContain('gen/zig.txt');
+    expect(plan.generate).toEqual(['node', '-e', generator()]);
+    expect(read('gen/zig.txt')).toBe('1.2.0 from 1.1.0\n');
+    expect(git('status', '--porcelain')).toBe('');
+    expect(git('show', '--name-only', '--format=', 'HEAD')).toContain('gen/zig.txt');
+  });
+
+  it("doesn't run on a dry run", async () => {
+    withGenerate(generator());
+    const plan = await runOk(version({ product: 'zig', allowMajor: false, dryRun: true }));
+    expect(plan.generate).toBeDefined();
+    expect(plan.files).not.toContain('gen/zig.txt');
+    expect(git('status', '--porcelain')).toBe('');
+  });
+
+  it('stops the release when it changes a file outside its files, or fails', async () => {
+    withGenerate(generator("fs.writeFileSync('stray.txt', 'x');"));
+    const stray = await runExit(version({ product: 'zig', allowMajor: false, dryRun: false }));
+    expect(JSON.stringify(stray)).toContain('stray.txt changed but is not part of the release');
+    git('reset', '-q', '--hard');
+    git('clean', '-qfd');
+    withGenerate("console.error('no zig here'); process.exit(3)");
+    const failed = await runExit(version({ product: 'zig', allowMajor: false, dryRun: false }));
+    expect(JSON.stringify(failed)).toContain('exited 3');
+    expect(JSON.stringify(failed)).toContain('no zig here');
   });
 });

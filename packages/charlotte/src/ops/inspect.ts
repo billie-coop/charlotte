@@ -9,6 +9,8 @@ import {
   slugFromNote,
 } from '../core/changes';
 import { versionDrift } from '../core/drift';
+import { matchesAny } from '../core/glob';
+import { sameIgnoringKeys } from '../core/ignore';
 import { type ConditionOutcome, checkBranch, decideRelease } from '../core/policy';
 import type { Bump } from '../core/semver';
 import { CheckFailed, ConfigError } from '../errors';
@@ -191,6 +193,23 @@ export const check = Effect.fn('Charlotte.check')(function* (options: { readonly
   for (const [id, product] of Object.entries(config.products)) {
     if (product.bumpConditions?.length) conditions.set(id, yield* evaluateConditions(id, product));
   }
+  // Files whose only changes are to keys a product ignores don't count for it.
+  const ignored = new Map<string, Set<string>>();
+  const notCounted: { product: string; file: string; keys: readonly string[] }[] = [];
+  const mergeBase = Effect.cached(repo.mergeBase(options.base));
+  const base = yield* mergeBase;
+  for (const [id, product] of Object.entries(config.products)) {
+    for (const rule of product.ignore ?? []) {
+      for (const file of changedFiles) {
+        if (ignored.get(id)?.has(file) || !matchesAny(file, [rule.files])) continue;
+        const before = yield* repo.fileAt({ commit: yield* base, path: file });
+        const after = yield* repo.fileAt({ commit: 'HEAD', path: file });
+        if (!sameIgnoringKeys(before?.text, after?.text, rule.keys)) continue;
+        ignored.set(id, (ignored.get(id) ?? new Set()).add(file));
+        notCounted.push({ product: id, file, keys: rule.keys });
+      }
+    }
+  }
   const result = checkBranch({
     config,
     changedFiles,
@@ -198,6 +217,7 @@ export const check = Effect.fn('Charlotte.check')(function* (options: { readonly
     touchedChangeFiles,
     conditions,
     changesDir: CHANGES_DIR,
+    ignored,
   });
   if (result.problems.length > 0) return yield* new CheckFailed({ problems: result.problems });
   // Warnings only: a checkout without tags (a shallow CI clone) finds none and says nothing.
@@ -212,7 +232,7 @@ export const check = Effect.fn('Charlotte.check')(function* (options: { readonly
     });
     if (drift) warnings.push(drift);
   }
-  return { ...result, warnings };
+  return { ...result, warnings, notCounted };
 });
 
 /** Writes `.charlotte/changes/<slug>.md`, numbering the name if it's taken. */
