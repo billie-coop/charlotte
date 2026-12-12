@@ -380,15 +380,6 @@ describe('release', () => {
     ).toBe(false);
   });
 
-  it('refuses a config with "forge", and says what to write instead', async () => {
-    write('.charlotte/config.json', JSON.stringify({ ...config, forge: { adapter: 'github' } }));
-    commitAll('old config');
-    const exit = await runExit(check({ base: 'HEAD' }));
-    expect(JSON.stringify(exit)).toContain(
-      '\\"release\\": { \\"command\\": [\\"npx\\", \\"--no-install\\", \\"charlotte-github\\", \\"release\\"] }',
-    );
-  });
-
   it('publishes the changelog section through the forge port', async () => {
     write('.charlotte/changes/a.md', '---\nzig: minor\n---\nTimes follow your zone.\n');
     commitAll('feat');

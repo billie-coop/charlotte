@@ -1,6 +1,6 @@
 /** Reading and writing the repository's files through Effect's FileSystem, rooted at the repo. */
 import { Effect, FileSystem, Path, Schema } from 'effect';
-import { CHANGES_DIR, CharlotteConfig, CONFIG_PATH, FORGE_REPLACED } from '../config';
+import { CHANGES_DIR, CharlotteConfig, CONFIG_PATH } from '../config';
 import { type ParseResult, parseChangeFile } from '../core/changes';
 import { deployConfigProblems } from '../core/deploy';
 import { isTimeZone } from '../core/changelog';
@@ -59,8 +59,6 @@ export const loadConfig = Effect.fnUntraced(function* () {
   const config = yield* decodeConfig(text).pipe(
     Effect.mapError((e) => new ConfigError({ message: `${CONFIG_PATH}: ${e.message}` })),
   );
-  if (config.forge !== undefined)
-    return yield* new ConfigError({ message: `${CONFIG_PATH}: ${FORGE_REPLACED}` });
   for (const id of Object.keys(config.products)) {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
       return yield* new ConfigError({
