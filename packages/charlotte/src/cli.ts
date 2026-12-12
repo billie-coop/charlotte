@@ -283,7 +283,11 @@ const describeDeploy = (o: DeployOutcome): string => {
     ? `${o.name} ${o.version} (${o.tag})`
     : `${o.name} at ${o.commit.slice(0, 12)}`;
   const heading = `${o.dryRun ? 'Dry run: ' : ''}${what} → ${o.environment} (${o.target})`;
-  const lines = [heading, '', `Command: \`${o.command.join(' ')}\``];
+  const lines = [
+    heading,
+    '',
+    `Command: \`${o.runsOnDryRun ? 'CHARLOTTE_DRY_RUN=1 ' : ''}${o.command.join(' ')}\``,
+  ];
   if (o.ref)
     lines.push(
       '',
