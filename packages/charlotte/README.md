@@ -218,7 +218,7 @@ For GitHub, `charlotte-github release` (part of `@billie-coop/charlotte`) create
 "release": { "command": ["npx", "--no-install", "charlotte-github", "release"], "dryRun": "command" }
 ```
 
-`charlotte release --dry-run` runs the command with `CHARLOTTE_DRY_RUN=1` when `release` has `"dryRun": "command"`, saying the command honours it and publishes nothing; left out, a dry run only says what it would run, since a command that doesn't read `CHARLOTTE_DRY_RUN` would really publish. With `CHARLOTTE_DRY_RUN=1`, `charlotte-github release` checks that the token can read the repository (and write to it, where GitHub says) and that the tag has no release yet, and creates nothing. The tag itself isn't looked for: a dry run hasn't pushed it.
+`charlotte release --dry-run` runs the command with `CHARLOTTE_DRY_RUN=1` when `release` has `"dryRun": "command"`, saying the command honours it and publishes nothing; left out, a dry run only says what it would run, since a command that doesn't read `CHARLOTTE_DRY_RUN` would really publish. With `CHARLOTTE_DRY_RUN=1`, `charlotte-github release` checks that the token can read the repository and that the tag has no release yet, and creates nothing. The tag itself isn't looked for: a dry run hasn't pushed it.
 
 A script can do the same with `createRelease({ tag, title, notes, prerelease })` from `@billie-coop/charlotte/github`, and the dry run's checks with `checkRelease({ tag })`.
 

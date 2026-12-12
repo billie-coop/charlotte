@@ -18,11 +18,8 @@ import { publishRelease } from '../../src/ops/publish';
 const CLI = resolve(import.meta.dirname, '../../src/github/cli.ts');
 const CHARLOTTE = resolve(import.meta.dirname, '../../src/cli.ts');
 let requests: { method: string; url: string; auth: string; body: unknown }[] = [];
-// What the fake GitHub says: whether the tag has a release, and the token's push permission.
-let github: { releaseExists: boolean; push: boolean | undefined } = {
-  releaseExists: false,
-  push: undefined,
-};
+// Whether the fake GitHub has a release for the tag.
+let github = { releaseExists: false };
 let server: Server;
 let api = '';
 let dir = '';
@@ -36,7 +33,7 @@ const write = (file: string, text: string) => {
 
 beforeEach(async () => {
   requests = [];
-  github = { releaseExists: false, push: undefined };
+  github = { releaseExists: false };
   server = createServer((req, res) => {
     let text = '';
     req.on('data', (chunk: Buffer) => (text += chunk.toString()));
@@ -52,9 +49,10 @@ beforeEach(async () => {
         res.end(JSON.stringify(body));
       };
       if (req.method === 'GET' && req.url === '/repos/demo/lib')
+        // As GitHub answers a GitHub Actions token, even one with contents: write.
         return answer(200, {
           full_name: 'demo/lib',
-          ...(github.push === undefined ? {} : { permissions: { push: github.push } }),
+          permissions: { admin: false, maintain: false, push: false, triage: false, pull: false },
         });
       if (req.method === 'GET' && req.url?.startsWith('/repos/demo/lib/releases/tags/'))
         return github.releaseExists
@@ -106,26 +104,22 @@ describe('github building blocks', () => {
     ]);
   });
 
-  it('checkRelease checks the repository and that the tag has no release, creating nothing', async () => {
+  it('checkRelease checks the repository and that the tag has no release, creating nothing, and trusts an Actions token', async () => {
     const settings = { token: 't', repository: 'demo/lib', api };
     const rejection = (p: Promise<unknown>) =>
       p.then(
         () => 'succeeded',
         (e: unknown) => String(e),
       );
+    // The repository says push: false, as it does for an Actions token that can write.
     expect(await rejection(checkRelease({ tag: 'v1.0.0', settings }))).toBe('succeeded');
-    github.push = false;
-    expect(await rejection(checkRelease({ tag: 'v1.0.0', settings }))).toContain(
-      "the token can't write to demo/lib",
-    );
-    github = { releaseExists: true, push: true };
+    github = { releaseExists: true };
     expect(await rejection(checkRelease({ tag: 'v1.0.0', settings }))).toContain(
       'demo/lib already has a release for v1.0.0',
     );
     expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([
       'GET /repos/demo/lib',
       'GET /repos/demo/lib/releases/tags/v1.0.0',
-      'GET /repos/demo/lib',
       'GET /repos/demo/lib',
       'GET /repos/demo/lib/releases/tags/v1.0.0',
     ]);
