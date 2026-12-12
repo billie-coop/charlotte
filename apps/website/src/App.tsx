@@ -86,13 +86,13 @@ function Footer() {
         Made at <a href="https://github.com/billie-coop">Billie co-op</a>
       </p>
       <nav aria-label="Billie co-op projects">
-        <a href="https://billie-coop.github.io/seaq/">seaq</a>
-        <a href="https://billie-coop.github.io/serenity-now/">serenity-now</a>
-        <a href="https://billie-coop.github.io/hereabouts/">hereabouts</a>
-        <a href="https://billie-coop.github.io/space-elevator/">space-elevator</a>
         <a href="#overview" aria-current="true">
           charlotte
         </a>
+        <a href="https://billie-coop.github.io/space-elevator/">space-elevator</a>
+        <a href="https://billie-coop.github.io/serenity-now/">serenity-now</a>
+        <a href="https://billie-coop.github.io/hereabouts/">hereabouts</a>
+        <a href="https://billie-coop.github.io/seaq/">seaq</a>
       </nav>
     </footer>
   );
