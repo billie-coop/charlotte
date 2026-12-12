@@ -271,7 +271,7 @@ In order, it:
 1. checks that `package.json` holds `CHARLOTTE_VERSION` and that the version isn't on npm yet;
 2. runs `--build`;
 3. packs, leaving `devDependencies` out of the packed `package.json` (the file is put back afterwards), and refuses a leftover `workspace:` or `catalog:` version;
-4. installs the tarball in an empty project, then imports it (ESM) and requires it (CommonJS), and runs `--smoke` there;
+4. installs the tarball in an empty project, then imports it (ESM) and requires it (CommonJS), checking each `--export` is there both ways, and runs `--smoke` there;
 5. publishes that tarball: a full release to `latest`, a pre-release (`CHARLOTTE_PRERELEASE`) to `next`.
 
 With `CHARLOTTE_DRY_RUN=1` (`deploy --dry-run` and `"dryRun": "command"`) it goes as far as `npm publish --dry-run`.
@@ -282,6 +282,7 @@ With `CHARLOTTE_DRY_RUN=1` (`deploy --dry-run` and `"dryRun": "command"`) it goe
 | `--build`          | A shell command run before packing.                                                                    |
 | `--pack`           | `npm` (the default), or `bun`, which writes out `catalog:` and `workspace:` versions.                  |
 | `--imports`        | How the try-out project loads the package: `esm,cjs` (the default), `esm`, `cjs`, or `none` for a CLI. |
+| `--export`         | A named export the package must have, checked in every import style tried. Repeatable.                 |
 | `--smoke`          | A shell command run in the try-out project, e.g. `"npx my-cli --version"`.                             |
 | `--access`         | `public` (the default) or `restricted`.                                                                |
 | `--prerelease-tag` | The dist-tag for a pre-release; `next` by default.                                                     |

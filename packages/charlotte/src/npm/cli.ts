@@ -31,6 +31,12 @@ const publishCommand = Command.make(
       ),
       Flag.withDefault('esm,cjs'),
     ),
+    exports: Flag.String('export').pipe(
+      Flag.withDescription(
+        'A named export the package must have, in every import style tried; repeatable',
+      ),
+      Flag.atLeast(0),
+    ),
     smoke: optional(
       'smoke',
       'A shell command run in the try-out project, e.g. "npx my-cli --version"',
@@ -58,6 +64,8 @@ const publishCommand = Command.make(
       const bad = imports.filter((i) => i !== 'esm' && i !== 'cjs');
       if (bad.length > 0)
         return yield* fail(`--imports takes esm, cjs or none, not ${bad.join(', ')}`);
+      if (o.exports.length > 0 && imports.length === 0)
+        return yield* fail('--export needs an import style to check it in, not --imports none');
       yield* publishPackage({
         package: o.package,
         version: env.version,
@@ -65,6 +73,7 @@ const publishCommand = Command.make(
         build: Option.getOrUndefined(o.build),
         pack: o.pack,
         imports: imports as ('esm' | 'cjs')[],
+        exports: o.exports,
         smoke: Option.getOrUndefined(o.smoke),
         access: o.access,
         prereleaseTag: o.prereleaseTag,

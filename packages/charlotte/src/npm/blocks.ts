@@ -85,13 +85,16 @@ export const checkPackedVersions = (tarball: string) =>
 
 /**
  * Installs the tarball in an empty project in `dir`, as a user would, then
- * imports it (`esm`) and requires it (`cjs`), and runs `smoke` there.
+ * imports it (`esm`) and requires it (`cjs`), checking each of `exports` is
+ * there both ways, and runs `smoke` there.
  */
 export const tryTarball = (options: {
   readonly tarball: string;
   readonly name: string;
   readonly dir: string;
   readonly imports?: readonly ('esm' | 'cjs')[] | undefined;
+  /** Named exports the package must have, in every import style tried. */
+  readonly exports?: readonly string[] | undefined;
   readonly smoke?: CommandLine | undefined;
 }) =>
   Effect.gen(function* () {
@@ -109,6 +112,13 @@ export const tryTarball = (options: {
     const cwd = options.dir;
     yield* exec(['npm', 'install', '--no-audit', '--no-fund', options.tarball], { cwd });
     const id = JSON.stringify(options.name);
+    const names = options.exports ?? [];
+    const loaded = names.length > 0 ? ` with ${names.join(', ')}` : '';
+    // Exits 1 naming any of `names` the loaded module `m` lacks.
+    const check = (how: 'esm' | 'cjs', done: string) =>
+      `const missing = ${JSON.stringify(names)}.filter((n) => !(n in m));` +
+      ` if (missing.length > 0) { console.error(${JSON.stringify(`${options.name} (${how}) has no export `)} + missing.join(', ')); process.exit(1); }` +
+      ` console.log(${JSON.stringify(`${done} ${options.name}${loaded}`)});`;
     for (const kind of options.imports ?? ['esm', 'cjs'])
       yield* exec(
         kind === 'esm'
@@ -116,9 +126,9 @@ export const tryTarball = (options: {
               'node',
               '--input-type=module',
               '-e',
-              `await import(${id}); console.log('Imported ' + ${id});`,
+              `const m = await import(${id}); ${check('esm', 'Imported')}`,
             ]
-          : ['node', '-e', `require(${id}); console.log('Required ' + ${id});`],
+          : ['node', '-e', `const m = require(${id}); ${check('cjs', 'Required')}`],
         { cwd },
       );
     if (options.smoke !== undefined) yield* exec(options.smoke, { cwd });
@@ -162,6 +172,8 @@ export interface PublishPackageOptions {
   readonly build?: CommandLine | undefined;
   readonly pack?: 'npm' | 'bun' | undefined;
   readonly imports?: readonly ('esm' | 'cjs')[] | undefined;
+  /** Named exports to check for in every import style tried. */
+  readonly exports?: readonly string[] | undefined;
   readonly smoke?: CommandLine | undefined;
   readonly access?: 'public' | 'restricted' | undefined;
   readonly prereleaseTag?: string | undefined;
@@ -192,6 +204,7 @@ export const publishPackage = (o: PublishPackageOptions) =>
         name,
         dir: path.join(out, 'try'),
         imports: o.imports,
+        exports: o.exports,
         smoke: o.smoke,
       });
       yield* publish({
