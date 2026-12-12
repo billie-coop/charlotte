@@ -1,6 +1,7 @@
 {
   "release": {
-    "command": ["bun", "packages/charlotte/src/github/cli.ts", "release"]
+    "command": ["bun", "packages/charlotte/src/github/cli.ts", "release"],
+    "dryRun": "command"
   },
   "products": {
     "charlotte": {

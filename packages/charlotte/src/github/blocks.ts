@@ -92,6 +92,38 @@ export const createRelease = (options: {
     return created.html_url;
   });
 
+/**
+ * A dry run of `createRelease`: checks the token can read the repository and
+ * that the tag has no release yet; creates nothing. The tag itself isn't
+ * looked for, since a dry run hasn't pushed it.
+ */
+export const checkRelease = (options: {
+  readonly tag: string;
+  readonly settings?: GithubSettings | undefined;
+}) =>
+  Effect.gen(function* () {
+    const settings = options.settings ?? (yield* githubSettings());
+    const repo = yield* request(
+      settings,
+      Schema.Struct({
+        full_name: Schema.String,
+        permissions: Schema.optionalKey(Schema.Struct({ push: Schema.Boolean })),
+      }),
+      'GET',
+      `/repos/${settings.repository}`,
+    );
+    if (repo.permissions?.push === false)
+      return yield* fail(
+        `the token can't write to ${repo.full_name}, so it can't create a release`,
+      );
+    const path = `/repos/${settings.repository}/releases/tags/${encodeURIComponent(options.tag)}`;
+    const existing = yield* call(settings, 'GET', path);
+    if (existing.status === 200)
+      return yield* fail(`${repo.full_name} already has a release for ${options.tag}`);
+    if (existing.status !== 404)
+      return yield* fail(`GitHub GET ${path}: ${existing.status} ${existing.text}`);
+  });
+
 const Run = Schema.Struct({
   id: Schema.Int,
   html_url: Schema.String,
