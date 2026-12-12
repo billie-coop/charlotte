@@ -291,6 +291,29 @@ describe('status', () => {
     expect(await ids('mobile')).toEqual(['app']);
     expect(await ids('shelved')).toEqual([]);
   });
+
+  it('warns, in status and check, when a version file is ahead of the newest tag', async () => {
+    const drift = async () =>
+      Object.fromEntries(
+        (await runOk(status({ remote: 'origin', branch: 'main' }))).products.map((p) => [
+          p.id,
+          p.drift,
+        ]),
+      );
+    // No tags yet: nothing to compare with.
+    expect(await drift()).toEqual({ app: undefined, zig: undefined });
+    git('tag', 'zig-v1.0.0');
+    git('tag', 'app-v1.4.0');
+    expect((await drift()).zig).toContain(
+      'the version file says 1.1.0, but the newest tag is zig-v1.0.0',
+    );
+    expect((await drift()).app).toBeUndefined();
+    const checked = await runOk(check({ base: 'main' }));
+    expect(checked.problems).toEqual([]);
+    expect(checked.warnings).toEqual([expect.stringContaining('zig: the version file says 1.1.0')]);
+    git('tag', 'zig-v1.1.0');
+    expect((await drift()).zig).toBeUndefined();
+  });
 });
 
 describe('release', () => {

@@ -16,6 +16,7 @@ import {
   withoutProduct,
 } from '../../src/core/changes';
 import { diffLines, newestTag } from '../../src/core/conditions';
+import { versionDrift } from '../../src/core/drift';
 import {
   deployConfigProblems,
   type ProductionFacts,
@@ -799,5 +800,23 @@ describe('groupProducts', () => {
       ['Shop', ['shop-mobile', 'shop-web']],
       ['Other', ['loose']],
     ]);
+  });
+});
+
+describe('versionDrift', () => {
+  const drift = (current: string, tags: string[]) =>
+    versionDrift({ id: 'app', current, tagPrefix: 'v', tags });
+  it('says nothing before the first tag, or when the file matches the newest tag', () => {
+    expect(drift('0.5.0', [])).toBeUndefined();
+    expect(drift('0.5.0', ['v0.4.0', 'v0.5.0'])).toBeUndefined();
+    expect(drift('1.1.0-rc.2', ['v1.0.0', 'v1.1.0-rc.2'])).toBeUndefined();
+  });
+  it('warns when the file is ahead of the newest tag, or behind it', () => {
+    expect(drift('0.5.0', ['v0.3.0', 'v0.4.0'])).toBe(
+      'app: the version file says 0.5.0, but the newest tag is v0.4.0. The next release bumps from 0.5.0, so 0.5.0 itself is never released; set the file back to 0.4.0, or tag the commit that released 0.5.0.',
+    );
+    expect(drift('0.3.0', ['v0.4.0'])).toBe(
+      'app: the version file says 0.3.0, behind the newest tag, v0.4.0.',
+    );
   });
 });
