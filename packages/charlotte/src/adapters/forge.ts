@@ -55,7 +55,7 @@ export const forgeLayer = (
             )
       ).pipe(Effect.cached);
       return Forge.of({
-        createRelease: ({ tag, title, notes, prerelease, product, version }) =>
+        createRelease: ({ tag, title, notes, prerelease, product, version, dryRun }) =>
           Effect.gen(function* () {
             const command = options.releaseCommand;
             if (command === undefined) return false;
@@ -81,6 +81,7 @@ export const forgeLayer = (
                       CHARLOTTE_PRERELEASE: prerelease,
                       CHARLOTTE_TITLE: title,
                       CHARLOTTE_NOTES_FILE: notesFile,
+                      CHARLOTTE_DRY_RUN: dryRun ? '1' : '',
                     },
                   })
                   .pipe(Effect.mapError((e) => fail(e.message)));

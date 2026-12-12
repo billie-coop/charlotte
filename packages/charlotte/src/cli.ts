@@ -279,14 +279,37 @@ const notesCommand = Command.make('notes', { tag: Argument.String('tag') }, ({ t
   ),
 ).pipe(Command.withDescription('Print a release’s notes from its changelog'));
 
-const releaseCommand = Command.make('release', { tag: Argument.String('tag') }, ({ tag }) =>
-  Effect.gen(function* () {
-    const config = yield* loadConfig();
-    const published = yield* publishRelease(tag).pipe(
-      Effect.provide(forgeLayer({ releaseCommand: config.release?.command })),
-    );
-    if (!published) yield* Console.log('No release command configured; nothing published');
-  }).pipe(reported(Option.none())),
+const releaseCommand = Command.make(
+  'release',
+  {
+    tag: Argument.String('tag'),
+    dryRun: Flag.Boolean('dry-run').pipe(
+      Flag.withDescription(
+        'Run the release command with CHARLOTTE_DRY_RUN=1, if the config says it honours it; publish nothing',
+      ),
+      Flag.withDefault(false),
+    ),
+  },
+  ({ tag, dryRun }) =>
+    Effect.gen(function* () {
+      const config = yield* loadConfig();
+      const command = config.release?.command;
+      if (dryRun && command !== undefined && config.release?.dryRun !== 'command') {
+        yield* notes(tag);
+        return yield* Console.log(
+          `Dry run: would run ${command.join(' ')}; with "dryRun": "command" in the config's release, it runs with CHARLOTTE_DRY_RUN=1`,
+        );
+      }
+      const ran = yield* publishRelease(tag, { dryRun }).pipe(
+        Effect.provide(forgeLayer({ releaseCommand: command })),
+      );
+      if (!ran)
+        yield* Console.log(
+          `No release command configured; nothing ${dryRun ? 'would be published' : 'published'}`,
+        );
+      else if (dryRun)
+        yield* Console.log('Dry run: the release command checked it; nothing published');
+    }).pipe(reported(Option.none())),
 ).pipe(
   Command.withDescription("Publish a release with its notes, by the config's release command"),
 );

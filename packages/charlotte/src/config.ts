@@ -225,8 +225,16 @@ export const CharlotteConfig = Schema.Struct({
   /**
    * Publishes a release for `charlotte release`, with `CHARLOTTE_TAG`, `CHARLOTTE_VERSION`,
    * `CHARLOTTE_PRERELEASE`, `CHARLOTTE_TITLE` and `CHARLOTTE_NOTES_FILE` set.
+   * `dryRun: "command"`: the command honours `CHARLOTTE_DRY_RUN=1` and checks
+   * without publishing, so `release --dry-run` runs it with that set; left
+   * out, a dry run only says what it would run.
    */
-  release: Schema.optionalKey(Schema.Struct({ command: Command })),
+  release: Schema.optionalKey(
+    Schema.Struct({
+      command: Command,
+      dryRun: Schema.optionalKey(Schema.Literal('command')),
+    }),
+  ),
   /** A commit's page, with `{commit}`; `<the remote's web URL>/commit/{commit}` when left out. */
   commitUrl: Schema.optionalKey(NonEmpty),
   /**
