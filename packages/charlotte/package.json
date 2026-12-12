@@ -23,7 +23,8 @@
     "directory": "packages/charlotte"
   },
   "bin": {
-    "charlotte": "./dist/cli.js"
+    "charlotte": "./dist/cli.js",
+    "charlotte-npm": "./dist/npm-cli.js"
   },
   "files": [
     "dist",
@@ -38,6 +39,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./npm": {
+      "types": "./dist/npm.d.ts",
+      "default": "./dist/npm.js"
     }
   },
   "scripts": {

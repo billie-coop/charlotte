@@ -7,7 +7,12 @@ export default defineConfig({
     testTimeout: 20_000,
   },
   pack: {
-    entry: ['src/index.ts', 'src/cli.ts'],
+    entry: {
+      index: 'src/index.ts',
+      cli: 'src/cli.ts',
+      npm: 'src/npm/index.ts',
+      'npm-cli': 'src/npm/cli.ts',
+    },
     format: ['esm'],
     platform: 'node',
     dts: true,

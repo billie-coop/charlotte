@@ -16,12 +16,14 @@ import {
 } from '../config';
 import { orderNotes, prependSection, releaseDate, renderSection } from '../core/changelog';
 import { type ChangeFile, formatChangeFile, withoutProduct } from '../core/changes';
+import { matchesAny } from '../core/glob';
 import { decideRelease } from '../core/policy';
 import { type FileVersions, selfCheck } from '../core/selfCheck';
 import { parseVersion, type Version } from '../core/semver';
 import { renderTemplate, versionValues } from '../core/template';
 import { ConfigError, FileError, ReleaseRefused } from '../errors';
 import { formatFor, readJsonKey, writeJsonKey } from '../formats/formats';
+import { Commands } from '../ports/Commands';
 import { Repo } from '../ports/Repo';
 import { conditionOutputs, evaluateConditions } from './conditions';
 import {
@@ -47,8 +49,19 @@ export const ReleasePlan = Schema.Struct({
   files: Schema.Array(Schema.String),
   /** The changelog section, for release notes. */
   notes: Schema.String,
+  /** The product's `generate` command: it ran (or on a dry run, would run), and the files it changed are in `files`. */
+  generate: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type ReleasePlan = typeof ReleasePlan.Type;
+
+/** The end of a command's output, indented, for a refusal. */
+const lastLines = (output: string): string[] =>
+  output === ''
+    ? []
+    : output
+        .split('\n')
+        .slice(-20)
+        .map((line) => `  ${line}`);
 
 const tryFormat = <A>(file: string, f: () => A) =>
   Effect.try({ try: f, catch: (e) => new FileError({ path: file, message: String(e) }) });
@@ -223,6 +236,7 @@ export const version = Effect.fn('Charlotte.version')(function* (options: {
     message: `release: ${id} ${decision.version}`,
     files,
     notes: section.split('\n').slice(1).join('\n').trim(),
+    ...(product.generate ? { generate: product.generate.command } : {}),
   };
 
   const contentProblems = yield* tryFormat('version files', () =>
@@ -240,11 +254,42 @@ export const version = Effect.fn('Charlotte.version')(function* (options: {
   for (const [path, contents] of yield* conditionOutputs(id, product))
     yield* writeFile(path, contents);
 
+  // Files built from the new version: the ones `generate` changes, among its `files`, join the release.
+  const generated: string[] = [];
+  if (product.generate) {
+    const { command, files: patterns } = product.generate;
+    const result = yield* (yield* Commands)
+      .run({
+        command,
+        env: {
+          CHARLOTTE_PRODUCT: id,
+          CHARLOTTE_VERSION: decision.version,
+          CHARLOTTE_PREVIOUS_VERSION: currentVersion,
+          CHARLOTTE_TAG: tag,
+        },
+      })
+      .pipe(
+        Effect.mapError(
+          (e) => new ReleaseRefused({ reasons: [`generate: ${command.join(' ')}: ${e.message}`] }),
+        ),
+      );
+    if (result.exitCode !== 0)
+      return yield* new ReleaseRefused({
+        reasons: [
+          `generate: ${command.join(' ')} exited ${result.exitCode}`,
+          ...lastLines(result.stderr.trim() || result.stdout.trim()),
+        ],
+      });
+    for (const path of yield* repo.uncommitted)
+      if (!files.includes(path) && matchesAny(path, patterns)) generated.push(path);
+  }
+  const planned = [...files, ...generated].sort();
+
   const stray = selfCheck({
     files: [],
     changedFiles: yield* repo.uncommitted,
-    plannedFiles: files,
+    plannedFiles: planned,
   });
   if (stray.length > 0) return yield* new ReleaseRefused({ reasons: stray });
-  return plan;
+  return { ...plan, files: planned };
 });

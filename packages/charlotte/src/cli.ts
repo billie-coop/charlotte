@@ -232,10 +232,15 @@ const versionCommand = Command.make(
       if (Option.isSome(planFile)) yield* writePlan(yield* fromCwd(planFile.value), plan);
       const heading = `${dryRun ? 'Dry run: ' : ''}${plan.name} ${plan.previousVersion} → ${plan.version} (${plan.bump}), tag ${plan.tag}`;
       const files = plan.files.map((f) => `- \`${f}\``).join('\n');
-      yield* Console.log(`${heading}\n\n${plan.notes}\n\nFiles:\n${files}`);
+      const generate = plan.generate
+        ? dryRun
+          ? `\n\nWould run \`${plan.generate.join(' ')}\` and add the files it changes.`
+          : `\n\nRan \`${plan.generate.join(' ')}\`; the files it changed are listed.`
+        : '';
+      yield* Console.log(`${heading}\n\n${plan.notes}\n\nFiles:\n${files}${generate}`);
       yield* appendSummary(
         summary,
-        `### ${heading}\n\n${plan.notes}\n\n<details><summary>Files</summary>\n\n${files}\n</details>`,
+        `### ${heading}\n\n${plan.notes}\n\n<details><summary>Files</summary>\n\n${files}${generate}\n</details>`,
       ).pipe(Effect.orDie);
     }).pipe(reported(summary)),
 ).pipe(

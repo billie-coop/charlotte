@@ -266,6 +266,21 @@ describe('changelog', () => {
   it('renders bullets in the order given', () => {
     expect(section).toBe('## 1.2.0 (2026-12-09)\n\n- First\n  more\n- Second\n');
   });
+  it('puts a blank line after a note of several paragraphs or a list, as formatters do', () => {
+    const long = renderSection({
+      version: '1.2.0',
+      date: '2026-12-09',
+      changes: [
+        change('a.md', { t: 'minor' }, 'One.'),
+        change('b.md', { t: 'minor' }, 'Two:\n\n- a\n- b'),
+        change('c.md', { t: 'minor' }, 'Three.'),
+        change('d.md', { t: 'minor' }, 'Four.\n\nMore.'),
+      ],
+    });
+    expect(long).toBe(
+      '## 1.2.0 (2026-12-09)\n\n- One.\n- Two:\n\n  - a\n  - b\n\n- Three.\n- Four.\n\n  More.\n',
+    );
+  });
   it('creates, then prepends', () => {
     const first = prependSection({ existing: undefined, title: 'Calendar changelog', section });
     expect(first).toBe(`# Calendar changelog\n\n${section}`);

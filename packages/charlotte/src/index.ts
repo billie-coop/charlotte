@@ -14,6 +14,7 @@ export * from './core/policy';
 export * from './core/selfCheck';
 export * from './core/semver';
 export * from './core/template';
+export * from './deployEnv';
 export * from './errors';
 export * from './formats/formats';
 export * from './ops/conditions';
