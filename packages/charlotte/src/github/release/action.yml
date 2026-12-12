@@ -44,11 +44,11 @@ inputs:
     required: false
     default: main
   verify:
-    description: The repository's checks, tests and build, run before the release is cut; none when empty
+    description: The repository's checks, tests and build, run with bash -c before the release is cut; none when empty
     required: false
     default: bun run verify
   check:
-    description: Run on the release commit, so the files charlotte wrote pass the repository's checks; none when empty
+    description: Run with bash -c on the release commit, so the files charlotte wrote pass the repository's checks; none when empty
     required: false
     default: ''
   release:
@@ -100,7 +100,7 @@ runs:
       shell: bash
       env:
         VERIFY: ${{ inputs.verify }}
-      run: $VERIFY
+      run: bash -c "$VERIFY"
 
     - name: Version
       shell: bash
@@ -128,7 +128,7 @@ runs:
       shell: bash
       env:
         CHECK: ${{ inputs.check }}
-      run: $CHECK
+      run: bash -c "$CHECK"
 
     - name: Publish the release (dry run)
       if: ${{ inputs.dry-run == 'true' && inputs.release == 'true' }}
