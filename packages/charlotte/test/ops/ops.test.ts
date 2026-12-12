@@ -457,3 +457,57 @@ describe('release', () => {
     ]);
   });
 });
+
+describe('generate', () => {
+  // Writes the version into gen/<product>.txt, and anything else it's told to.
+  const generator = (extra = '') =>
+    `const fs = require('fs'); fs.mkdirSync('gen', { recursive: true }); fs.writeFileSync('gen/' + process.env.CHARLOTTE_PRODUCT + '.txt', process.env.CHARLOTTE_VERSION + ' from ' + process.env.CHARLOTTE_PREVIOUS_VERSION + '\\n'); ${extra}`;
+  const withGenerate = (script: string, files = ['gen/*.txt']) => {
+    write(
+      '.charlotte/config.json',
+      JSON.stringify(
+        {
+          ...config,
+          products: {
+            ...config.products,
+            zig: { ...config.products.zig, generate: { command: ['node', '-e', script], files } },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    write('.charlotte/changes/a.md', '---\nzig: minor\n---\nA change.\n');
+    commitAll('feat');
+  };
+
+  it('runs after the version files are written, and the files it changes join the release', async () => {
+    withGenerate(generator());
+    const plan = await releaseOf('zig');
+    expect(plan.files).toContain('gen/zig.txt');
+    expect(plan.generate).toEqual(['node', '-e', generator()]);
+    expect(read('gen/zig.txt')).toBe('1.2.0 from 1.1.0\n');
+    expect(git('status', '--porcelain')).toBe('');
+    expect(git('show', '--name-only', '--format=', 'HEAD')).toContain('gen/zig.txt');
+  });
+
+  it("doesn't run on a dry run", async () => {
+    withGenerate(generator());
+    const plan = await runOk(version({ product: 'zig', allowMajor: false, dryRun: true }));
+    expect(plan.generate).toBeDefined();
+    expect(plan.files).not.toContain('gen/zig.txt');
+    expect(git('status', '--porcelain')).toBe('');
+  });
+
+  it('stops the release when it changes a file outside its files, or fails', async () => {
+    withGenerate(generator("fs.writeFileSync('stray.txt', 'x');"));
+    const stray = await runExit(version({ product: 'zig', allowMajor: false, dryRun: false }));
+    expect(JSON.stringify(stray)).toContain('stray.txt changed but is not part of the release');
+    git('reset', '-q', '--hard');
+    git('clean', '-qfd');
+    withGenerate("console.error('no zig here'); process.exit(3)");
+    const failed = await runExit(version({ product: 'zig', allowMajor: false, dryRun: false }));
+    expect(JSON.stringify(failed)).toContain('exited 3');
+    expect(JSON.stringify(failed)).toContain('no zig here');
+  });
+});
