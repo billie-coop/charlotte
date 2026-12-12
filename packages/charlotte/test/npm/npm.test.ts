@@ -47,7 +47,7 @@ const manifest = (extra: Record<string, unknown> = {}) =>
   )}\n`;
 const setUp = (extra: Record<string, unknown> = {}) => {
   write('packages/lib/package.json', manifest(extra));
-  write('packages/lib/index.js', 'module.exports = { answer: 42 };\n');
+  write('packages/lib/index.js', 'exports.answer = 42;\n');
 };
 const npmCalls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []);
 const failure = (exit: Exit.Exit<unknown, unknown>) =>
@@ -128,6 +128,19 @@ describe('npm building blocks', () => {
     );
     expect(npmCalls().filter((c) => c.startsWith('publish'))).toEqual([]);
   }, 60_000);
+
+  it('checks named exports in every import style, and refuses one that is missing', async () => {
+    setUp();
+    expect(await rejection(publishPackage({ package: 'packages/lib', exports: ['answer'] }))).toBe(
+      'succeeded',
+    );
+    expect(
+      await rejection(
+        publishPackage({ package: 'packages/lib', imports: ['cjs'], exports: ['answer', 'nope'] }),
+      ),
+    ).toContain('exited 1');
+    expect(npmCalls().filter((c) => c.startsWith('publish'))).toHaveLength(1);
+  }, 60_000);
 });
 
 describe('charlotte-npm publish, as a deploy command', () => {
@@ -168,7 +181,17 @@ describe('charlotte-npm publish, as a deploy command', () => {
               npm: {
                 production: {
                   adapter: 'command',
-                  command: ['bun', CLI, 'publish', '--package', 'packages/lib', '--imports', 'cjs'],
+                  command: [
+                    'bun',
+                    CLI,
+                    'publish',
+                    '--package',
+                    'packages/lib',
+                    '--imports',
+                    'cjs',
+                    '--export',
+                    'answer',
+                  ],
                   dryRun: 'command',
                   from: 'anywhere',
                 },

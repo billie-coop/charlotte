@@ -93,7 +93,10 @@ export const notes = Effect.fn('Charlotte.notes')(function* (tag: string) {
   };
 });
 
-export const publishRelease = Effect.fn('Charlotte.publishRelease')(function* (tag: string) {
+export const publishRelease = Effect.fn('Charlotte.publishRelease')(function* (
+  tag: string,
+  options: { readonly dryRun?: boolean | undefined } = {},
+) {
   const found = yield* notes(tag);
   return yield* (yield* Forge).createRelease({
     product: found.id,
@@ -102,5 +105,6 @@ export const publishRelease = Effect.fn('Charlotte.publishRelease')(function* (t
     title: `${found.name} ${found.version}`,
     notes: found.notes,
     prerelease: (parseVersion(found.version)?.prerelease ?? []).join('.'),
+    dryRun: options.dryRun,
   });
 });

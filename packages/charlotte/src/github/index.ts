@@ -16,6 +16,10 @@ export const githubSettings = (env: Readonly<Record<string, string | undefined>>
 export const createRelease = (options: Parameters<typeof blocks.createRelease>[0]) =>
   runBlock(blocks.createRelease(options));
 
+/** A dry run of `createRelease`: checks the token, the repository and that the tag has no release yet; creates nothing. */
+export const checkRelease = (options: Parameters<typeof blocks.checkRelease>[0]) =>
+  runBlock(blocks.checkRelease(options));
+
 export type { DispatchOptions, RunWorkflowOptions } from './blocks';
 
 /** The repository's default branch. */

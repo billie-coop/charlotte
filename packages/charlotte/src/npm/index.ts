@@ -34,12 +34,16 @@ export const pack = (options: {
 export const checkPackedVersions = (tarball: string) =>
   runBlock(blocks.checkPackedVersions(tarball));
 
-/** Installs the tarball in an empty project in `dir`, imports and requires it, and runs `smoke` there. */
+/**
+ * Installs the tarball in an empty project in `dir`, imports and requires it,
+ * checking each of `exports` is there both ways, and runs `smoke` there.
+ */
 export const tryTarball = (options: {
   readonly tarball: string;
   readonly name: string;
   readonly dir: string;
   readonly imports?: readonly ('esm' | 'cjs')[] | undefined;
+  readonly exports?: readonly string[] | undefined;
   readonly smoke?: CommandLine | undefined;
 }) => runBlock(blocks.tryTarball(options));
 

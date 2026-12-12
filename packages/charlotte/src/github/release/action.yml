@@ -17,9 +17,9 @@
 #
 # A dry run cuts the release on the runner only (a test patch when no change
 # file is pending, so a change to the release setup alone can be tried), shows
-# it, and runs each target's deploy with --dry-run (a target with "dryRun":
-# "command" goes as far as it can without deploying); it pushes and publishes
-# nothing.
+# it, and runs charlotte release and each target's deploy with --dry-run (a
+# release command or target with "dryRun": "command" goes as far as it can
+# without publishing or deploying); it pushes and publishes nothing.
 
 name: charlotte release
 description: Cut a release with charlotte, push it, publish it and deploy it
@@ -45,11 +45,11 @@ inputs:
     required: false
     default: main
   verify:
-    description: The repository's checks, tests and build, run before the release is cut; none when empty
+    description: The repository's checks, tests and build, run with bash -c before the release is cut; none when empty
     required: false
     default: bun run verify
   check:
-    description: Run on the release commit, so the files charlotte wrote pass the repository's checks; none when empty
+    description: Run with bash -c on the release commit, so the files charlotte wrote pass the repository's checks; none when empty
     required: false
     default: ''
   release:
@@ -101,7 +101,7 @@ runs:
       shell: bash
       env:
         VERIFY: ${{ inputs.verify }}
-      run: $VERIFY
+      run: bash -c "$VERIFY"
 
     - name: Version
       shell: bash
@@ -130,7 +130,16 @@ runs:
       shell: bash
       env:
         CHECK: ${{ inputs.check }}
-      run: $CHECK
+      run: bash -c "$CHECK"
+
+    - name: Publish the release (dry run)
+      if: ${{ inputs.dry-run == 'true' && inputs.release == 'true' }}
+      shell: bash
+      env:
+        CHARLOTTE: ${{ inputs.charlotte }}
+        TAG: ${{ steps.commit.outputs.tag }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: $CHARLOTTE release "$TAG" --dry-run
 
     - name: Deploy (dry run)
       if: ${{ inputs.dry-run == 'true' && inputs.targets != '' }}
