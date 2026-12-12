@@ -15,9 +15,10 @@
 # installed charlotte, so the CLI is the version the config was written for.
 # Deploys record the run's actor and page (CHARLOTTE_ACTOR, CHARLOTTE_RUN_URL).
 #
-# A dry run cuts the release on the runner only, shows it, and runs each
-# target's deploy with --dry-run (a target with "dryRun": "command" goes as far
-# as it can without deploying); it pushes and publishes nothing.
+# A dry run cuts the release on the runner only, shows it, and runs
+# charlotte release and each target's deploy with --dry-run (a release command
+# or target with "dryRun": "command" goes as far as it can without publishing
+# or deploying); it pushes and publishes nothing.
 
 name: charlotte release
 description: Cut a release with charlotte, push it, publish it and deploy it
@@ -128,6 +129,15 @@ runs:
       env:
         CHECK: ${{ inputs.check }}
       run: $CHECK
+
+    - name: Publish the release (dry run)
+      if: ${{ inputs.dry-run == 'true' && inputs.release == 'true' }}
+      shell: bash
+      env:
+        CHARLOTTE: ${{ inputs.charlotte }}
+        TAG: ${{ steps.commit.outputs.tag }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: $CHARLOTTE release "$TAG" --dry-run
 
     - name: Deploy (dry run)
       if: ${{ inputs.dry-run == 'true' && inputs.targets != '' }}

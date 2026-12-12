@@ -10,7 +10,7 @@ import { Effect, FileSystem, Option } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 import pkg from '../../package.json' with { type: 'json' };
 import { fail, reportFailure } from '../kit/kit';
-import { createRelease, fillTemplate, githubSettings, runWorkflow } from './blocks';
+import { checkRelease, createRelease, fillTemplate, githubSettings, runWorkflow } from './blocks';
 
 const releaseCommand = Command.make('release', {}, () =>
   Effect.gen(function* () {
@@ -24,9 +24,15 @@ const releaseCommand = Command.make('release', {}, () =>
     const notes = yield* (yield* FileSystem.FileSystem)
       .readFileString(notesFile)
       .pipe(Effect.mapError((e) => fail(e.message)));
+    const title = env.CHARLOTTE_TITLE || tag;
+    if (env.CHARLOTTE_DRY_RUN === '1') {
+      yield* checkRelease({ tag });
+      console.log(`Would publish ${title} at ${tag}; the token, repository and tag check out`);
+      return;
+    }
     const url = yield* createRelease({
       tag,
-      title: env.CHARLOTTE_TITLE || tag,
+      title,
       notes: notes.trimEnd(),
       prerelease: (env.CHARLOTTE_PRERELEASE ?? '') !== '',
     });
@@ -34,7 +40,7 @@ const releaseCommand = Command.make('release', {}, () =>
   }).pipe(reportFailure),
 ).pipe(
   Command.withDescription(
-    'Create the GitHub release charlotte release asks for, from CHARLOTTE_TAG, CHARLOTTE_TITLE, CHARLOTTE_NOTES_FILE and CHARLOTTE_PRERELEASE',
+    'Create the GitHub release charlotte release asks for, from CHARLOTTE_TAG, CHARLOTTE_TITLE, CHARLOTTE_NOTES_FILE and CHARLOTTE_PRERELEASE. CHARLOTTE_DRY_RUN=1 only checks it',
   ),
 );
 
