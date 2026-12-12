@@ -1,0 +1,41 @@
+# charlotte's pull request check, as a GitHub composite action: a branch that
+# changes a product carries a change file for it (charlotte check).
+#
+#   - uses: billie-coop/charlotte/packages/charlotte/src/github/check@v<version>
+#
+# The calling workflow runs on pull_request, checks the repository out with its
+# full history (fetch-depth: 0), sets up its tools and installs its
+# dependencies, charlotte among them. The action runs that installed charlotte.
+
+name: charlotte check
+description: Check a pull request's change files with charlotte
+
+inputs:
+  base:
+    description: What the branch is compared with; the pull request's base branch by default
+    required: false
+    default: ''
+  charlotte:
+    description: How to run charlotte
+    required: false
+    default: npx --no-install charlotte
+
+runs:
+  using: composite
+  steps:
+    # Inputs and refs reach the shell only through env.
+    - name: Check change files
+      shell: bash
+      env:
+        CHARLOTTE: ${{ inputs.charlotte }}
+        BASE: ${{ inputs.base }}
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        if [[ -z "$BASE" ]]; then
+          if [[ -z "$BASE_REF" ]]; then
+            echo "::error::Not a pull request: give the action a base to compare with"
+            exit 1
+          fi
+          BASE="origin/$BASE_REF"
+        fi
+        $CHARLOTTE check --base "$BASE" --summary "$GITHUB_STEP_SUMMARY"
