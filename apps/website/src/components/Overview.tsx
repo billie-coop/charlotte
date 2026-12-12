@@ -166,7 +166,7 @@ function Compare() {
   );
 }
 
-/** The landing page. Every number on it is from the co-op's monorepo, where charlotte runs. */
+/** The landing page. Its examples are made up, in the shape of real output. */
 export function Overview({ section }: { section: string | undefined }) {
   useEffect(() => {
     const target = section ? document.getElementById(section) : null;
@@ -196,9 +196,8 @@ export function Overview({ section }: { section: string | undefined }) {
             </li>
           </ul>
           <p className="status-note">
-            <strong>Proof of concept.</strong> Unreleased, not on npm. In our private monorepo: 29
-            products configured, one real release cut, one production and two staging deploys
-            recorded.
+            <strong>Proof of concept.</strong> We use it in our own monorepo, and charlotte releases
+            itself.
           </p>
           <div className="hero-actions">
             <a className="button-primary" href="#introduction">
@@ -209,29 +208,25 @@ export function Overview({ section }: { section: string | undefined }) {
             </a>
           </div>
         </div>
-        <pre className="terminal wrap" title="Real output from our monorepo">
+        <pre className="terminal wrap" title="Example output">
           <code>
-            <span className="out-prompt">
-              $ yarn charlotte version lite-invoice-mobile --dry-run
-            </span>
-            {'\nDry run: Lite Invoice 1.38.6 → '}
-            <span className="out-add">1.38.7</span>
+            <span className="out-prompt">$ npx charlotte version shop-mobile --dry-run</span>
+            {'\nDry run: Shop mobile app 1.4.2 → '}
+            <span className="out-add">1.4.3</span>
             {' (patch), tag '}
-            <span className="out-change">lite-invoice-mobile-v1.38.7</span>
-            {
-              '\n\n- A double tap on Edit, Add client or Add item now opens one screen instead of two.\n\n'
-            }
+            <span className="out-change">shop-mobile-v1.4.3</span>
+            {'\n\n- A double tap on Add to cart now adds one item instead of two.\n\n'}
             <span className="out-prompt">
-              $ yarn charlotte deploy lite-invoice-mobile production --target stores --dry-run
+              $ npx charlotte deploy shop-mobile production --target stores --dry-run
             </span>
             {
-              '\n🚀 charlotte deploy (dry run)  Lite Invoice mobile app (lite-invoice-mobile) → production, target stores\n  📌 commit       2692711f646d on main\n  '
+              '\n🚀 charlotte deploy (dry run)  Shop mobile app (shop-mobile) → production, target stores\n  📌 commit       5114f85c0a3e on main\n  '
             }
             <span className="out-add">✅ from</span>
             {'         anywhere\n  '}
             <span className="out-refuse">❌ release tag</span>
             {
-              '  production deploys only from a release tag (lite-invoice-mobile-v<version>); this commit has none\n'
+              '  production deploys only from a release tag (shop-mobile-v<version>); this commit has none\n'
             }
             <span className="out-refuse">🚫 charlotte refused: nothing was run or recorded</span>
           </code>
@@ -273,38 +268,35 @@ export function Overview({ section }: { section: string | undefined }) {
 
         <div className="examples">
           <figure>
-            <figcaption>A real change file</figcaption>
+            <figcaption>A change file</figcaption>
             <pre className="code wrap">
               <code>
                 <span className="out-dim">---</span>
                 {'\n'}
-                <span className="out-change">lite-invoice-mobile</span>
+                <span className="out-change">shop-mobile</span>
                 {': patch\n'}
                 <span className="out-dim">---</span>
-                {
-                  '\nA double tap on Edit, Add client or Add item now opens one screen instead of two.'
-                }
+                {'\nA double tap on Add to cart now adds one item instead of two.'}
               </code>
             </pre>
           </figure>
           <figure>
             <figcaption>
-              A real product in <code>.charlotte/config.json</code> (commands and adapters trimmed)
+              A product in <code>.charlotte/config.json</code> (commands and adapters trimmed)
             </figcaption>
             <pre className="code">
               <code>
-                {`"lite-invoice-web": {
+                {`"shop-web": {
   "paths": [
-    "apps/lite-invoice-web/**",
-    "packages/lite-invoice-web-features/**",
-    "packages/invoice-view/**"
+    "apps/shop-web/**",
+    "packages/shop-web-features/**",
+    "packages/shop-ui/**"
   ],
   "versionFiles": [
-    { "file": "apps/lite-invoice-web/package.json",
+    { "file": "apps/shop-web/package.json",
       "format": "json" }
   ],
-  "changelog": "apps/lite-invoice-web/CHANGELOG.md",
-  "patch": "always",
+  "changelog": "apps/shop-web/CHANGELOG.md",
   "deploy": {
     "site": {
       "staging": { "command": [`}
@@ -313,7 +305,7 @@ export function Overview({ section }: { section: string | undefined }) {
       "production": { "command": [`}
                 <span className="out-dim">…</span>
                 {`], "from": "ci" },
-      "dependsOn": [{ "product": "lite-invoice-db",
+      "dependsOn": [{ "product": "shop-db",
                       "target": "migrations" }]
     }
   }

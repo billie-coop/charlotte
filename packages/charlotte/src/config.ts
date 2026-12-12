@@ -156,13 +156,13 @@ export const DeployTarget = Schema.Struct({
 export type DeployTarget = typeof DeployTarget.Type;
 
 export const Product = Schema.Struct({
-  /** For people: "Billie Tracker". The product id when left out. */
+  /** For people: "Notes". The product id when left out. */
   name: Schema.optionalKey(NonEmpty),
   /** One line for people on what the product is. */
   description: Schema.optionalKey(NonEmpty),
   /** Free-form, for filtering products (`charlotte status --label`); charlotte gives them no meaning. */
   labels: Schema.optionalKey(Schema.Array(NonEmpty)),
-  /** Free-form, for people: products with the same group are listed together ("Lite Invoice"). */
+  /** Free-form, for people: products with the same group are listed together ("Shop"). */
   group: Schema.optionalKey(NonEmpty),
   /** `<product id>-v` when left out. */
   tagPrefix: Schema.optionalKey(NonEmpty),

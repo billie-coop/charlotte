@@ -176,7 +176,7 @@ const addCommand = Command.make(
   'add',
   {
     entries: Argument.String('product:kind').pipe(
-      Argument.withDescription('e.g. tracker:minor tidings:none'),
+      Argument.withDescription('e.g. notes:minor calendar:none'),
       Argument.variadic({ min: 1 }),
     ),
     note: Flag.String('note').pipe(
