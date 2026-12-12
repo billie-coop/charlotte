@@ -35,6 +35,8 @@ export const DeployRecord = Schema.Struct({
   run: Schema.optionalKey(NonEmpty),
   /** A deploy of a tag older than the product's newest. */
   rollback: Schema.Boolean,
+  /** Recorded with `--record-only`: already live when charlotte was adopted, not deployed by charlotte. */
+  recordOnly: Schema.optionalKey(Schema.Literal(true)),
 });
 export type DeployRecord = typeof DeployRecord.Type;
 
@@ -147,6 +149,8 @@ export interface ProductionFacts {
   readonly productTags: readonly string[];
   readonly inCi: boolean;
   readonly rollback: boolean;
+  /** Record what's already live without running the command (adopting charlotte): `from` doesn't apply. */
+  readonly recordOnly?: boolean;
   /** The live production record of each `dependsOn`, in order; `undefined` when none. */
   readonly dependencies: readonly (DeployRecord | undefined)[];
 }
@@ -232,8 +236,9 @@ const decided = (
 export const productionDecision = (facts: ProductionFacts): ProductionDecision => {
   const step = facts.target.production;
   if (!step) return decided([fail('production', `${facts.id} has no production deploy here`)]);
-  const from =
-    step.from === 'ci'
+  const from = facts.recordOnly
+    ? pass('from', 'record only: nothing runs')
+    : step.from === 'ci'
       ? facts.inCi
         ? pass('from', 'CI only; running in CI')
         : fail('from', `${facts.id} deploys to production only from CI`)

@@ -283,7 +283,11 @@ const describeDeploy = (o: DeployOutcome): string => {
     ? `${o.name} ${o.version} (${o.tag})`
     : `${o.name} at ${o.commit.slice(0, 12)}`;
   const heading = `${o.dryRun ? 'Dry run: ' : ''}${what} → ${o.environment} (${o.target})`;
-  const lines = [heading, '', `Command: \`${o.command.join(' ')}\``];
+  const lines = [
+    heading,
+    '',
+    `Command: \`${o.command.join(' ')}\`${o.recordOnly ? ' (not run: record only)' : ''}`,
+  ];
   if (o.ref)
     lines.push(
       '',
@@ -331,6 +335,12 @@ const deployCommand = Command.make(
       Flag.withDescription('Check and show what would run; run and record nothing'),
       Flag.withDefault(false),
     ),
+    recordOnly: Flag.Boolean('record-only').pipe(
+      Flag.withDescription(
+        'Production: check and record a release that is already live, without running the command (adopting charlotte)',
+      ),
+      Flag.withDefault(false),
+    ),
     remote: Flag.String('remote').pipe(Flag.withDefault('origin')),
     branch: Flag.String('branch').pipe(Flag.withDefault('main')),
     noFetch: Flag.Boolean('no-fetch').pipe(
@@ -354,6 +364,7 @@ const deployCommand = Command.make(
     target,
     rollback,
     dryRun,
+    recordOnly,
     remote,
     branch,
     noFetch,
@@ -409,6 +420,7 @@ const deployCommand = Command.make(
         target: Option.getOrUndefined(target),
         rollback,
         dryRun,
+        recordOnly,
         extraArgs: passThrough,
         remote,
         branch,
