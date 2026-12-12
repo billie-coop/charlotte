@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { Product } from '../../src/config';
 import {
   isTimeZone,
+  orderNotes,
   prependSection,
   prereleaseSections,
   releaseDate,
@@ -18,6 +19,7 @@ import {
   withoutProduct,
 } from '../../src/core/changes';
 import { diffLines, newestTag } from '../../src/core/conditions';
+import { versionDrift } from '../../src/core/drift';
 import {
   deployConfigProblems,
   type ProductionFacts,
@@ -181,6 +183,12 @@ describe('change files', () => {
   ])('rejects %s', (_, text) => {
     expect(parseChangeFile('a.md', text)._tag).toBe('Invalid');
   });
+  it('writes what Markdown formatters leave alone', () => {
+    expect(formatChangeFile(new Map([['notes', 'minor']]), '  Better search\n')).toBe(
+      '---\nnotes: minor\n---\n\nBetter search\n',
+    );
+    expect(formatChangeFile(new Map([['notes', 'none']]), '')).toBe('---\nnotes: none\n---\n');
+  });
   it('round-trips through formatChangeFile', () => {
     const text = formatChangeFile(new Map([['notes', 'minor']]), 'Better search');
     const result = parseChangeFile('a.md', text);
@@ -217,11 +225,11 @@ describe('changelog', () => {
     version: '1.2.0',
     date: '2026-12-09',
     changes: [
-      change('b.md', { t: 'minor' }, 'Second'),
       change('a.md', { t: 'minor' }, 'First\nmore'),
+      change('b.md', { t: 'minor' }, 'Second'),
     ],
   });
-  it('renders bullets in file-name order', () => {
+  it('renders bullets in the order given', () => {
     expect(section).toBe('## 1.2.0 (2026-12-09)\n\n- First\n  more\n- Second\n');
   });
   it('creates, then prepends', () => {
@@ -236,6 +244,35 @@ describe('changelog', () => {
     expect(both.indexOf('## 1.3.0')).toBeLessThan(both.indexOf('## 1.2.0'));
     expect(sectionFor(both, '1.2.0')).toBe('- First\n  more\n- Second');
     expect(sectionFor(both, '9.9.9')).toBeUndefined();
+  });
+  it('orders notes by bump, biggest first, then by when the file was added, then by name', () => {
+    const names = orderNotes({
+      product: 't',
+      changes: [
+        change('a-fix.md', { t: 'patch' }),
+        change('z-feature.md', { t: 'minor', other: 'major' }),
+        change('m-fix.md', { t: 'patch' }),
+        change('uncommitted.md', { t: 'patch' }),
+        change('b-fix.md', { t: 'patch' }),
+        change('break.md', { t: 'major' }),
+      ],
+      // m-fix was added first; a-fix and b-fix in the same commit.
+      added: new Map([
+        ['m-fix.md', 1],
+        ['a-fix.md', 2],
+        ['b-fix.md', 2],
+        ['z-feature.md', 3],
+        ['break.md', 4],
+      ]),
+    }).map((c) => c.name);
+    expect(names).toEqual([
+      'break.md',
+      'z-feature.md',
+      'm-fix.md',
+      'a-fix.md',
+      'b-fix.md',
+      'uncommitted.md',
+    ]);
   });
   it('keeps a release and its pre-releases apart, and gathers the pre-releases for its notes', () => {
     const log = [
@@ -820,5 +857,23 @@ describe('releaseDate', () => {
   it('knows a time zone name', () => {
     expect(isTimeZone('America/Vancouver')).toBe(true);
     expect(isTimeZone('Mars/Olympus_Mons')).toBe(false);
+  });
+});
+
+describe('versionDrift', () => {
+  const drift = (current: string, tags: string[]) =>
+    versionDrift({ id: 'app', current, tagPrefix: 'v', tags });
+  it('says nothing before the first tag, or when the file matches the newest tag', () => {
+    expect(drift('0.5.0', [])).toBeUndefined();
+    expect(drift('0.5.0', ['v0.4.0', 'v0.5.0'])).toBeUndefined();
+    expect(drift('1.1.0-rc.2', ['v1.0.0', 'v1.1.0-rc.2'])).toBeUndefined();
+  });
+  it('warns when the file is ahead of the newest tag, or behind it', () => {
+    expect(drift('0.5.0', ['v0.3.0', 'v0.4.0'])).toBe(
+      'app: the version file says 0.5.0, but the newest tag is v0.4.0. The next release bumps from 0.5.0, so 0.5.0 itself is never released; set the file back to 0.4.0, or tag the commit that released 0.5.0.',
+    );
+    expect(drift('0.3.0', ['v0.4.0'])).toBe(
+      'app: the version file says 0.3.0, behind the newest tag, v0.4.0.',
+    );
   });
 });

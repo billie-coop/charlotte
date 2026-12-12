@@ -1,6 +1,6 @@
 /** `status`, `check` and `add`: what's pending, whether a branch is ready, and writing a change file. */
 import { Effect, Option } from 'effect';
-import { CHANGES_DIR, nameOf, type Product, STAGING_REFS } from '../config';
+import { CHANGES_DIR, nameOf, type Product, STAGING_REFS, tagPrefixOf } from '../config';
 import {
   type ChangeFile,
   type ChangeKind,
@@ -8,6 +8,7 @@ import {
   parseChangeFile,
   slugFromNote,
 } from '../core/changes';
+import { versionDrift } from '../core/drift';
 import { type ConditionOutcome, checkBranch, decideRelease } from '../core/policy';
 import type { Bump } from '../core/semver';
 import { CheckFailed, ConfigError } from '../errors';
@@ -54,6 +55,8 @@ export interface ProductStatus {
   readonly next: NextRelease;
   /** Each target with a staging deploy, in config order; left out when there's none. */
   readonly staging?: readonly TargetStaging[];
+  /** The version file disagrees with the newest release tag (`versionDrift`). */
+  readonly drift?: string;
 }
 
 const noDeploy: StagingStatus = { _tag: 'NoDeploy' };
@@ -133,6 +136,13 @@ export const status = Effect.fn('Charlotte.status')(function* (options: {
   for (const [id, product] of Object.entries(config.products)) {
     if (options.label !== undefined && !product.labels?.includes(options.label)) continue;
     const current = yield* readCurrentVersion(id, product);
+    const tagPrefix = tagPrefixOf(id, product);
+    const drift = versionDrift({
+      id,
+      current,
+      tagPrefix,
+      tags: yield* repo.tagsWithPrefix(tagPrefix),
+    });
     const decision = decideRelease({
       id,
       product,
@@ -163,6 +173,7 @@ export const status = Effect.fn('Charlotte.status')(function* (options: {
             ? { _tag: 'Refused', reason: decision.reasons[0] ?? '' }
             : { _tag: 'Nothing' },
       ...(staging.length > 0 ? { staging } : {}),
+      ...(drift ? { drift } : {}),
     });
   }
   return { products: out, fetchProblem: fetched.problem, lastFetched };
@@ -189,7 +200,19 @@ export const check = Effect.fn('Charlotte.check')(function* (options: { readonly
     changesDir: CHANGES_DIR,
   });
   if (result.problems.length > 0) return yield* new CheckFailed({ problems: result.problems });
-  return result;
+  // Warnings only: a checkout without tags (a shallow CI clone) finds none and says nothing.
+  const warnings: string[] = [];
+  for (const [id, product] of Object.entries(config.products)) {
+    const tagPrefix = tagPrefixOf(id, product);
+    const drift = versionDrift({
+      id,
+      current: yield* readCurrentVersion(id, product),
+      tagPrefix,
+      tags: yield* repo.tagsWithPrefix(tagPrefix),
+    });
+    if (drift) warnings.push(drift);
+  }
+  return { ...result, warnings };
 });
 
 /** Writes `.charlotte/changes/<slug>.md`, numbering the name if it's taken. */

@@ -23,8 +23,12 @@ const parseJson = (contents: string): Json => {
   return value;
 };
 
+/** The indent of a JSON file's first indented key, e.g. `"\t"`; `undefined` when nothing is indented. */
+export const jsonIndentOf = (contents: string): string | undefined =>
+  /^[ \t]+(?=")/m.exec(contents)?.[0];
+
 const serializeJson = (original: string, value: Json): string => {
-  const indent = /^[ \t]+(?=")/m.exec(original)?.[0] ?? '  ';
+  const indent = jsonIndentOf(original) ?? '  ';
   const newline = original.endsWith('\n') ? '\n' : '';
   return JSON.stringify(value, null, indent) + newline;
 };

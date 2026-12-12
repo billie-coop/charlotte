@@ -3,7 +3,7 @@
  * columns. A product with several staging targets takes a line for each, under
  * the staging column.
  */
-import { groupProducts } from '../core/groups';
+import { groupProducts, OTHER_GROUP } from '../core/groups';
 import type { NextRelease, ProductStatus, TargetStaging } from './inspect';
 import { EMOJI, paint as paintText, type Style } from './style';
 
@@ -81,15 +81,20 @@ export const renderStatus = (options: {
   const widths = [...groups.values()]
     .flat()
     .reduce<number[]>((w, cells) => cells.map((c, i) => Math.max(w[i] ?? 0, c.text.length)), []);
+  // With no groups in the config there's nothing to head: the products are listed flush.
+  const headed = !(groups.size === 1 && groups.has(OTHER_GROUP));
+  const indent = headed ? '  ' : '';
   const lines: string[] = [];
   for (const [group, rows] of groups) {
-    if (lines.length > 0) lines.push('');
-    lines.push(paint({ text: group, style: 'bold' }, 0));
+    if (headed) {
+      if (lines.length > 0) lines.push('');
+      lines.push(paint({ text: group, style: 'bold' }, 0));
+    }
     for (const cells of rows) {
       const shown = cells.slice(0, cells.findLastIndex((c) => c.text !== '') + 1);
       // The last cell isn't padded, so no line ends in spaces.
       lines.push(
-        `  ${shown.map((c, i) => paint(c, i === shown.length - 1 ? 0 : (widths[i] ?? 0))).join('  ')}`,
+        `${indent}${shown.map((c, i) => paint(c, i === shown.length - 1 ? 0 : (widths[i] ?? 0))).join('  ')}`,
       );
     }
   }

@@ -354,6 +354,39 @@ describe('production', () => {
     });
   });
 
+  it("writes a new record with the indent of the product's version file", async () => {
+    write('apps/db/package.json', '{\n\t"version": "1.1.0"\n}\n');
+    commitAll('release db 1.1.0');
+    tag('db-v1.1.0');
+    git('push', '-q', 'origin', 'main', '--tags');
+    expect(
+      Exit.isSuccess(await run({ product: 'db', environment: 'production', context: laptop })),
+    ).toBe(true);
+    expect(remoteFile('.charlotte/deploys/db.json')).toMatch(
+      /^\{\n\t"schemaVersion": 1,\n\t"product"/,
+    );
+  });
+
+  it("keeps an existing record's indent", async () => {
+    expect(
+      Exit.isSuccess(await run({ product: 'db', environment: 'production', context: laptop })),
+    ).toBe(true);
+    git('fetch', '-q', 'origin');
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--ff-only', 'origin/main');
+    const record = JSON.parse(readFileSync(join(dir, '.charlotte/deploys/db.json'), 'utf8'));
+    write('.charlotte/deploys/db.json', `${JSON.stringify(record, null, 4)}\n`);
+    commitAll('format the record');
+    git('push', '-q', 'origin', 'main');
+    release('db', '1.1.0');
+    expect(
+      Exit.isSuccess(await run({ product: 'db', environment: 'production', context: laptop })),
+    ).toBe(true);
+    const after = remoteFile('.charlotte/deploys/db.json') ?? '';
+    expect(after).toMatch(/^\{\n {4}"schemaVersion": 1,/);
+    expect(JSON.parse(after).targets.migrations.production.version).toBe('1.1.0');
+  });
+
   it('refuses a commit without a release tag', async () => {
     write('apps/db/x.sql', 'select 1;\n');
     commitAll('untagged');

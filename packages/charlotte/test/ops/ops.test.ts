@@ -120,7 +120,9 @@ describe('version and commit', () => {
       /^# zig changelog\n\n## 1\.2\.0 \(\d{4}-\d\d-\d\d\)\n\n- Times follow your zone\.\n$/,
     );
     // The app's `none` stays for the app's own release.
-    expect(read('.charlotte/changes/a.md')).toBe('---\napp: none\n---\nTimes follow your zone.\n');
+    expect(read('.charlotte/changes/a.md')).toBe(
+      '---\napp: none\n---\n\nTimes follow your zone.\n',
+    );
     expect(git('status', '--porcelain')).toBe('');
     expect(git('log', '-1', '--format=%s')).toBe('release: zig 1.2.0');
     expect(git('rev-parse', 'zig-v1.2.0^{commit}')).toBe(git('rev-parse', 'HEAD'));
@@ -142,6 +144,17 @@ describe('version and commit', () => {
     );
     await releaseOf('zig');
     expect(read('apps/zig/CHANGELOG.md')).toContain(`## 1.2.0 (${day})`);
+  });
+
+  it('lists notes by bump, then oldest change file first', async () => {
+    write('.charlotte/changes/z-first.md', '---\nzig: patch\n---\nFirst fix.\n');
+    commitAll('first');
+    write('.charlotte/changes/a-second.md', '---\nzig: patch\n---\nSecond fix.\n');
+    commitAll('second');
+    write('.charlotte/changes/m-feature.md', '---\nzig: minor\n---\nA feature.\n');
+    commitAll('third');
+    await releaseOf('zig');
+    expect(read('apps/zig/CHANGELOG.md')).toContain('- A feature.\n- First fix.\n- Second fix.\n');
   });
 
   it('refuses a patch for a store-only product', async () => {
@@ -308,6 +321,29 @@ describe('status', () => {
     expect(await ids('brewing')).toEqual(['zig']);
     expect(await ids('mobile')).toEqual(['app']);
     expect(await ids('shelved')).toEqual([]);
+  });
+
+  it('warns, in status and check, when a version file is ahead of the newest tag', async () => {
+    const drift = async () =>
+      Object.fromEntries(
+        (await runOk(status({ remote: 'origin', branch: 'main' }))).products.map((p) => [
+          p.id,
+          p.drift,
+        ]),
+      );
+    // No tags yet: nothing to compare with.
+    expect(await drift()).toEqual({ app: undefined, zig: undefined });
+    git('tag', 'zig-v1.0.0');
+    git('tag', 'app-v1.4.0');
+    expect((await drift()).zig).toContain(
+      'the version file says 1.1.0, but the newest tag is zig-v1.0.0',
+    );
+    expect((await drift()).app).toBeUndefined();
+    const checked = await runOk(check({ base: 'main' }));
+    expect(checked.problems).toEqual([]);
+    expect(checked.warnings).toEqual([expect.stringContaining('zig: the version file says 1.1.0')]);
+    git('tag', 'zig-v1.1.0');
+    expect((await drift()).zig).toBeUndefined();
   });
 });
 

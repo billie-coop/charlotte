@@ -14,7 +14,7 @@ import {
   type Product,
   tagPrefixOf,
 } from '../config';
-import { prependSection, releaseDate, renderSection } from '../core/changelog';
+import { orderNotes, prependSection, releaseDate, renderSection } from '../core/changelog';
 import { type ChangeFile, formatChangeFile, withoutProduct } from '../core/changes';
 import { decideRelease } from '../core/policy';
 import { type FileVersions, selfCheck } from '../core/selfCheck';
@@ -172,10 +172,25 @@ export const version = Effect.fn('Charlotte.version')(function* (options: {
   }
 
   const name = nameOf(id, product);
+  // Newest add first, so the oldest change file ranks lowest.
+  const addedNewestFirst = [
+    ...(yield* repo
+      .addedIn({ ref: 'HEAD', dir: CHANGES_DIR })
+      .pipe(Effect.catch(() => Effect.succeed(new Map<string, string>())))).keys(),
+  ];
   const section = renderSection({
     version: decision.version,
     date: releaseDate(yield* DateTime.now, config.timeZone),
-    changes: decision.changes,
+    changes: orderNotes({
+      product: id,
+      changes: decision.changes,
+      added: new Map(
+        addedNewestFirst.map((path, i) => [
+          path.slice(CHANGES_DIR.length + 1),
+          addedNewestFirst.length - i,
+        ]),
+      ),
+    }),
   });
   writes.set(
     product.changelog,

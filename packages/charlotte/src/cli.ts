@@ -120,6 +120,7 @@ const statusCommand = Command.make(
                   branch,
                   color: colorOn(process.stdout),
                 }),
+            ...products.flatMap((p) => (p.drift ? [`\nWarning: ${p.drift}`] : [])),
             ...(fetchProblem
               ? [`\nStaging from the local copies; fetching from ${remote} failed: ${fetchProblem}`]
               : fetch || !products.some((p) => p.staging)
@@ -156,9 +157,10 @@ const checkCommand = Command.make(
           result.touched.length === 0
             ? 'Change files: this branch touches no product.'
             : `Change files: OK for ${result.touched.join(', ')}.`;
+        const warnings = result.warnings.map((w) => `Warning: ${w}`);
         return Effect.andThen(
-          Console.log(text),
-          appendSummary(summary, `### ${text}`).pipe(Effect.orDie),
+          Console.log([text, ...warnings].join('\n')),
+          appendSummary(summary, [`### ${text}`, ...warnings].join('\n\n')).pipe(Effect.orDie),
         );
       }),
       reported(summary),

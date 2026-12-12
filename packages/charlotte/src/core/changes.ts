@@ -7,6 +7,7 @@
  * calendar: minor
  * clock: minor
  * ---
+ *
  * Times follow your time zone when you travel.
  * ```
  *
@@ -55,12 +56,17 @@ export const parseChangeFile = (name: string, text: string): ParseResult => {
   return { _tag: 'Parsed', change: { name, products, note } };
 };
 
+/**
+ * A change file as Markdown formatters (Oxfmt, Prettier) leave it: a blank
+ * line between the front matter and the note, and one trailing newline.
+ */
 export const formatChangeFile = (
   products: ReadonlyMap<string, ChangeKind>,
   note: string,
 ): string => {
   const lines = [...products].map(([product, kind]) => `${product}: ${kind}`);
-  return `---\n${lines.join('\n')}\n---\n${note.trim() === '' ? '' : `${note.trim()}\n`}`;
+  const body = note.trim() === '' ? '' : `\n${note.trim()}\n`;
+  return `---\n${lines.join('\n')}\n---\n${body}`;
 };
 
 /** The change file with one product taken out, or `undefined` when none is left. */
