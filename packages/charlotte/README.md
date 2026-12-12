@@ -267,7 +267,7 @@ In [12-factor](https://12factor.net/build-release-run) terms a _release_ is a de
 
 The fields map onto a GitHub Deployment or a CDEvent. Git keeps the history. A deploy made outside charlotte makes the record wrong without anyone noticing, so every production deploy goes through charlotte. charlotte does not check its record against the live services.
 
-A release that was already live before charlotte, such as the version on npm when a repo adopts it, gets its record with `charlotte deploy <product> production --target <t> --record-only`, run at its release tag. The usual checks apply, apart from `from`, since nothing runs. The command is skipped; the record says `"recordOnly": true`, and its `deployedAt` is when it was recorded. Record products in dependency order, so each `dependsOn` finds what it needs live.
+A release that was already live before charlotte, such as the version on npm when a repo adopts it, gets its record with `charlotte deploy <product> production --target <t> --record-only`, run at its release tag. The usual checks apply, apart from `from`, since nothing runs. The command is skipped; the record says `"recordOnly": true`, and its `deployedAt` is when it was recorded. Record products in dependency order, so each `dependsOn` finds what it needs live. Notes the changelog holds under an Unreleased heading are moved into change files by hand, once.
 
 ### Where the production record is written
 
