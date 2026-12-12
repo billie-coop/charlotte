@@ -49,6 +49,12 @@ export const push = Effect.fn('Charlotte.push')(function* (options: {
   readonly remote: string;
   readonly branch: string;
 }) {
+  if (options.plan.test)
+    return yield* new ReleaseRefused({
+      reasons: [
+        `${options.plan.tag} is a test release (version --test-patch), for a dry run only: it is never pushed`,
+      ],
+    });
   yield* (yield* Repo).push({
     remote: options.remote,
     branch: options.branch,
