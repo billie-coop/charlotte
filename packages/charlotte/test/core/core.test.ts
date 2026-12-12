@@ -179,6 +179,12 @@ describe('change files', () => {
   ])('rejects %s', (_, text) => {
     expect(parseChangeFile('a.md', text)._tag).toBe('Invalid');
   });
+  it('writes what Markdown formatters leave alone', () => {
+    expect(formatChangeFile(new Map([['notes', 'minor']]), '  Better search\n')).toBe(
+      '---\nnotes: minor\n---\n\nBetter search\n',
+    );
+    expect(formatChangeFile(new Map([['notes', 'none']]), '')).toBe('---\nnotes: none\n---\n');
+  });
   it('round-trips through formatChangeFile', () => {
     const text = formatChangeFile(new Map([['notes', 'minor']]), 'Better search');
     const result = parseChangeFile('a.md', text);
