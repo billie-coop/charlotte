@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 (2026-12-12)
+
+- charlotte-npm publish takes `--export <name>`, repeatable: the try-out project checks that each named export is there in every import style it tries (`tryTarball` and `publishPackage` take `exports`).
+- `charlotte release --dry-run` runs the release command with `CHARLOTTE_DRY_RUN=1` when the config's `release` has `"dryRun": "command"`, and otherwise says what it would run. With it set, `charlotte-github release` checks the token, the repository and that the tag has no release yet, and creates nothing (`checkRelease` in `@billie-coop/charlotte/github`). The release action's dry run now runs `charlotte release --dry-run`, so a broken or missing release command shows up before the real release. Add `"dryRun": "command"` to a config whose release command is `charlotte-github release`.
+- The release action runs its `verify` and `check` inputs with `bash -c`, so either can chain commands (`bun run build && bun test`) instead of being split into words.
+- `charlotte version --test-patch` cuts a test release when no change file is pending (a patch, or the product's `minimumBump`), labelled as a test in its output, changelog note and commit message, and `charlotte push` refuses it. The release action's dry run uses it, so a repo can dry-run a change to its release setup alone; a real release still needs a change file.
+
 ## 0.2.0 (2026-12-12)
 
 - `status` and `check` warn when a product's version file disagrees with its newest release tag, such as a `package.json` bumped without a release, which the next release would skip past.
