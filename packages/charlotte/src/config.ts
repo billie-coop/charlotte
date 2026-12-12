@@ -172,8 +172,21 @@ export const Product = Schema.Struct({
   group: Schema.optionalKey(NonEmpty),
   /** `<product id>-v` when left out. */
   tagPrefix: Schema.optionalKey(NonEmpty),
-  /** Globs: a change under any of them needs a change file for this product. */
+  /** Globs: a change under any of them needs a change file for this product. `!pattern` leaves files out. */
   paths: Schema.Array(NonEmpty).check(Schema.isMinLength(1)),
+  /**
+   * Changes that don't count for `check`: in a file matching `files`, a change
+   * only to these `keys` (dot paths) doesn't need a change file.
+   */
+  ignore: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        files: NonEmpty,
+        format: Schema.Literal('json'),
+        keys: Schema.Array(NonEmpty).check(Schema.isMinLength(1)),
+      }),
+    ),
+  ),
   /** The first file is the source of truth; every file must agree with it. */
   versionFiles: Schema.Array(VersionFile).check(Schema.isMinLength(1)),
   changelog: NonEmpty,
@@ -190,18 +203,22 @@ export const Product = Schema.Struct({
    * deployed on every push and released now and then. `required` when left out.
    */
   changeFiles: Schema.optionalKey(Schema.Literals(['required', 'optional'])),
+  /**
+   * Files built from the version, outside the version files: `version` runs
+   * `command` once the version files are written, and the changed files that
+   * match `files` go into the release commit. Any other file that changes
+   * stops the release.
+   */
+  generate: Schema.optionalKey(
+    Schema.Struct({
+      command: Command,
+      files: Schema.Array(NonEmpty).check(Schema.isMinLength(1)),
+    }),
+  ),
   /** What the product deploys, by target name (`site`, `stores`, `installer`…). */
   deploy: Schema.optionalKey(Schema.Record(Schema.String, DeployTarget)),
 });
 export type Product = typeof Product.Type;
-
-/** What `"forge"` was; `check` and every command say what replaces it. */
-export const FORGE_REPLACED = [
-  '"forge" was replaced in charlotte 0.2.0:',
-  '- "forge": { "adapter": "github" } becomes "release": { "command": ["npx", "--no-install", "charlotte-github", "release"] }',
-  '- "forge": { "adapter": "none" } is left out',
-  'Commit links now come from the remote\'s URL (or "commitUrl"), and deploy records take the CI run from CHARLOTTE_ACTOR and CHARLOTTE_RUN_URL.',
-].join('\n');
 
 export const CharlotteConfig = Schema.Struct({
   products: Schema.Record(Schema.String, Product),
@@ -212,8 +229,6 @@ export const CharlotteConfig = Schema.Struct({
   release: Schema.optionalKey(Schema.Struct({ command: Command })),
   /** A commit's page, with `{commit}`; `<the remote's web URL>/commit/{commit}` when left out. */
   commitUrl: Schema.optionalKey(NonEmpty),
-  /** Replaced by `release` and `commitUrl`; refused with what to write instead. */
-  forge: Schema.optionalKey(Schema.Unknown),
   /**
    * The IANA time zone that dates release sections (`America/Vancouver`). The
    * machine's own when left out, which is UTC on a CI runner.

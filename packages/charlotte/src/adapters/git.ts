@@ -73,6 +73,7 @@ export const gitRepoLayer = (
         root,
         changedSince: (base) =>
           git(['diff', '--name-only', '--no-renames', `${base}...HEAD`]).pipe(Effect.map(lines)),
+        mergeBase: (base) => git(['merge-base', base, 'HEAD']).pipe(Effect.map((s) => s.trim())),
         uncommitted: git(['status', '--porcelain=v1', '-z', '--untracked-files=all']).pipe(
           Effect.map(parsePorcelain),
         ),

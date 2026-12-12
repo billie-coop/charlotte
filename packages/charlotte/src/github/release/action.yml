@@ -16,8 +16,8 @@
 # Deploys record the run's actor and page (CHARLOTTE_ACTOR, CHARLOTTE_RUN_URL).
 #
 # A dry run cuts the release on the runner only, shows it, and runs each
-# target's deploy with --dry-run (adapters and commands that honour a dry run
-# go as far as they can without deploying); it pushes and publishes nothing.
+# target's deploy with --dry-run (a target with "dryRun": "command" goes as far
+# as it can without deploying); it pushes and publishes nothing.
 
 name: charlotte release
 description: Cut a release with charlotte, push it, publish it and deploy it
