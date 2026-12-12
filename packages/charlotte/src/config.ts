@@ -194,6 +194,11 @@ export const ForgeConfig = Schema.Struct({ adapter: Schema.Literals(['github', '
 export const CharlotteConfig = Schema.Struct({
   products: Schema.Record(Schema.String, Product),
   forge: Schema.optionalKey(ForgeConfig),
+  /**
+   * The IANA time zone that dates release sections (`America/Vancouver`). The
+   * machine's own when left out, which is UTC on a CI runner.
+   */
+  timeZone: Schema.optionalKey(NonEmpty),
 });
 export type CharlotteConfig = typeof CharlotteConfig.Type;
 

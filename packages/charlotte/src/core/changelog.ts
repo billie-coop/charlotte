@@ -1,5 +1,23 @@
 /** Product changelogs: newest release first, one bullet per change file. */
+import { DateTime, Option } from 'effect';
 import type { ChangeFile } from './changes';
+
+/**
+ * A release section's date, `YYYY-MM-DD`: the day it is in the config's
+ * `timeZone` (an IANA name), else on the machine's clock. A CI runner's clock
+ * is UTC, so a repo released from CI sets `timeZone`.
+ */
+export const releaseDate = (now: DateTime.DateTime, timeZone: string | undefined): string => {
+  const zone =
+    timeZone === undefined
+      ? DateTime.zoneMakeLocal()
+      : Option.getOrElse(DateTime.zoneMakeNamed(timeZone), DateTime.zoneMakeLocal);
+  return DateTime.formatIsoDate(DateTime.setZone(now, zone));
+};
+
+/** Whether `timeZone` names a zone (`America/Vancouver`), for the config check. */
+export const isTimeZone = (timeZone: string): boolean =>
+  Option.isSome(DateTime.zoneMakeNamed(timeZone));
 
 const bullet = (note: string): string => {
   const [first = '', ...rest] = note.trim().split(/\r?\n/);

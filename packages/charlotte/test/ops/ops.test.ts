@@ -126,6 +126,24 @@ describe('version and commit', () => {
     expect(git('rev-parse', 'zig-v1.2.0^{commit}')).toBe(git('rev-parse', 'HEAD'));
   });
 
+  it("dates the changelog section in the config's time zone, and refuses one that isn't", async () => {
+    const zoned = (timeZone: string) =>
+      write('.charlotte/config.json', JSON.stringify({ ...config, timeZone }, null, 2));
+    zoned('Mars/Olympus_Mons');
+    commitAll('a zone that is not one');
+    const refused = await runExit(version({ product: 'zig', allowMajor: false, dryRun: true }));
+    expect(JSON.stringify(refused)).toContain('is not an IANA time zone');
+    // Kiritimati is UTC+14, so for most of the day its date differs from UTC's.
+    zoned('Pacific/Kiritimati');
+    write('.charlotte/changes/a.md', '---\nzig: minor\n---\nA change.\n');
+    commitAll('feat');
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Kiritimati' }).format(
+      new Date(),
+    );
+    await releaseOf('zig');
+    expect(read('apps/zig/CHANGELOG.md')).toContain(`## 1.2.0 (${day})`);
+  });
+
   it('refuses a patch for a store-only product', async () => {
     write('.charlotte/changes/a.md', '---\nzig: patch\n---\nFix.\n');
     commitAll('fix');

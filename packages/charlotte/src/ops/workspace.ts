@@ -3,6 +3,7 @@ import { Effect, FileSystem, Path, Schema } from 'effect';
 import { CHANGES_DIR, CharlotteConfig, CONFIG_PATH } from '../config';
 import { type ParseResult, parseChangeFile } from '../core/changes';
 import { deployConfigProblems } from '../core/deploy';
+import { isTimeZone } from '../core/changelog';
 import { releaseConfigProblems } from '../core/policy';
 import { ConfigError, FileError } from '../errors';
 import { Repo } from '../ports/Repo';
@@ -64,7 +65,13 @@ export const loadConfig = Effect.fnUntraced(function* () {
         message: `product id "${id}" must be lowercase letters, digits and dashes`,
       });
   }
-  const problems = [...releaseConfigProblems(config), ...deployConfigProblems(config)];
+  const problems = [
+    ...(config.timeZone !== undefined && !isTimeZone(config.timeZone)
+      ? [`timeZone "${config.timeZone}" is not an IANA time zone, such as America/Vancouver`]
+      : []),
+    ...releaseConfigProblems(config),
+    ...deployConfigProblems(config),
+  ];
   if (problems.length > 0)
     return yield* new ConfigError({ message: `${CONFIG_PATH}: ${problems.join('; ')}` });
   return config;

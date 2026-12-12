@@ -14,7 +14,7 @@ import {
   type Product,
   tagPrefixOf,
 } from '../config';
-import { prependSection, renderSection } from '../core/changelog';
+import { prependSection, releaseDate, renderSection } from '../core/changelog';
 import { type ChangeFile, formatChangeFile, withoutProduct } from '../core/changes';
 import { decideRelease } from '../core/policy';
 import { type FileVersions, selfCheck } from '../core/selfCheck';
@@ -103,8 +103,6 @@ const derivedValue = Effect.fnUntraced(function* (options: {
   return rendered.text;
 });
 
-const today = Effect.map(DateTime.now, (now) => DateTime.formatIso(now).slice(0, 10));
-
 export const version = Effect.fn('Charlotte.version')(function* (options: {
   readonly product: string;
   readonly allowMajor: boolean;
@@ -176,7 +174,7 @@ export const version = Effect.fn('Charlotte.version')(function* (options: {
   const name = nameOf(id, product);
   const section = renderSection({
     version: decision.version,
-    date: yield* today,
+    date: releaseDate(yield* DateTime.now, config.timeZone),
     changes: decision.changes,
   });
   writes.set(

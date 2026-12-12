@@ -1,9 +1,11 @@
-import { Schema } from 'effect';
+import { DateTime, Schema } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import { Product } from '../../src/config';
 import {
+  isTimeZone,
   prependSection,
   prereleaseSections,
+  releaseDate,
   renderSection,
   sectionFor,
 } from '../../src/core/changelog';
@@ -799,5 +801,24 @@ describe('groupProducts', () => {
       ['Shop', ['shop-mobile', 'shop-web']],
       ['Other', ['loose']],
     ]);
+  });
+});
+
+describe('releaseDate', () => {
+  // 03:00 UTC on 12 December is still the evening of the 11th in Vancouver.
+  const evening = DateTime.makeUnsafe('2026-12-12T03:00:00Z');
+  it("dates a release by the config's time zone", () => {
+    expect(releaseDate(evening, 'America/Vancouver')).toBe('2026-12-11');
+    expect(releaseDate(evening, 'UTC')).toBe('2026-12-12');
+    expect(releaseDate(evening, 'Pacific/Auckland')).toBe('2026-12-12');
+  });
+  it("uses the machine's time zone when the config has none", () => {
+    const local = new Date('2026-12-12T03:00:00Z');
+    const expected = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')}`;
+    expect(releaseDate(evening, undefined)).toBe(expected);
+  });
+  it('knows a time zone name', () => {
+    expect(isTimeZone('America/Vancouver')).toBe(true);
+    expect(isTimeZone('Mars/Olympus_Mons')).toBe(false);
   });
 });

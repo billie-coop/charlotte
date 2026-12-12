@@ -45,6 +45,7 @@ Times follow your time zone when you travel.
 ```json
 {
   "forge": { "adapter": "github" },
+  "timeZone": "America/Vancouver",
   "products": {
     "calendar": {
       "name": "Calendar",
@@ -79,6 +80,7 @@ Times follow your time zone when you travel.
 | `changeFiles`    | `optional` lets a branch change the product without a change file: for a site deployed on every push and released now and then. `required` when left out.                                                                                                     |
 | `deploy`         | What the product deploys, by target name ([Deploys](#deploys)).                                                                                                                                                                                               |
 | `forge`          | Where `charlotte release` publishes, and what `dash` links commits to: `github` or `none`.                                                                                                                                                                    |
+| `timeZone`       | The IANA time zone that dates each release's changelog section (`America/Vancouver`). The machine's own when left out, and a CI runner's is UTC, so a release cut in CI in the evening in the Americas is dated the next day without it.                      |
 
 ### Version formats
 
