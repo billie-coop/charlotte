@@ -597,7 +597,7 @@ jobs:
           major: ${{ inputs.major }}
 ```
 
-The release action verifies (`verify`, `bun run verify` by default), cuts the release (`charlotte version` and `commit`), pushes it, publishes the GitHub release and deploys it to each of `targets` in order. A dry run cuts the release on the runner only and runs each deploy with `--dry-run`; it pushes and publishes nothing. Its other inputs: `branch` (`main`), `check` (a command run on the release commit), `release` (`true`), `charlotte` (how to run it; `npx --no-install charlotte`) and `token`. It sets `CHARLOTTE_ACTOR` and `CHARLOTTE_RUN_URL` for the deploy records, and outputs the release's `tag` and `version`. The check action takes `base`, the pull request's base branch by default, and `charlotte`.
+The release action verifies (`verify`, `bun run verify` by default), cuts the release (`charlotte version` and `commit`), pushes it, publishes the GitHub release and deploys it to each of `targets` in order. A dry run cuts the release on the runner only and runs each deploy with `--dry-run`; it pushes and publishes nothing. `verify` and `check` run with `bash -c`, so either can chain commands: `bun run build && bun test`. Its other inputs: `branch` (`main`), `check` (a command run on the release commit), `release` (`true`), `charlotte` (how to run it; `npx --no-install charlotte`) and `token`. It sets `CHARLOTTE_ACTOR` and `CHARLOTTE_RUN_URL` for the deploy records, and outputs the release's `tag` and `version`. The check action takes `base`, the pull request's base branch by default, and `charlotte`.
 
 ## Development
 
