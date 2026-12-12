@@ -93,7 +93,7 @@ export class Repo extends Context.Service<
     readonly refsUnder: (prefix: string) => Effect.Effect<ReadonlyMap<string, string>, RepoError>;
     /** The URL `remote` fetches from; `undefined` when there's no such remote. */
     readonly remoteUrl: (remote: string) => Effect.Effect<string | undefined, RepoError>;
-    /** Each file under `dir` that `ref`'s history added, with the newest commit that added it. */
+    /** Each file under `dir` that `ref`'s history added, with the newest commit that added it; the file added last comes first. */
     readonly addedIn: (options: {
       readonly ref: string;
       readonly dir: string;

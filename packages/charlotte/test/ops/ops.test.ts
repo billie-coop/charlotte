@@ -126,6 +126,17 @@ describe('version and commit', () => {
     expect(git('rev-parse', 'zig-v1.2.0^{commit}')).toBe(git('rev-parse', 'HEAD'));
   });
 
+  it('lists notes by bump, then oldest change file first', async () => {
+    write('.charlotte/changes/z-first.md', '---\nzig: patch\n---\nFirst fix.\n');
+    commitAll('first');
+    write('.charlotte/changes/a-second.md', '---\nzig: patch\n---\nSecond fix.\n');
+    commitAll('second');
+    write('.charlotte/changes/m-feature.md', '---\nzig: minor\n---\nA feature.\n');
+    commitAll('third');
+    await releaseOf('zig');
+    expect(read('apps/zig/CHANGELOG.md')).toContain('- A feature.\n- First fix.\n- Second fix.\n');
+  });
+
   it('refuses a patch for a store-only product', async () => {
     write('.charlotte/changes/a.md', '---\nzig: patch\n---\nFix.\n');
     commitAll('fix');
