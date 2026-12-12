@@ -8,7 +8,7 @@
  * same two ways.
  */
 import { Clock, Effect, Schema } from 'effect';
-import { deployRecordPath, nameOf, stagingRef, tagPrefixOf } from '../config';
+import { deployRecordPath, nameOf, type Product, stagingRef, tagPrefixOf } from '../config';
 import {
   type DeployCheck,
   DeployFile,
@@ -21,6 +21,7 @@ import {
 } from '../core/deploy';
 import { parseVersion } from '../core/semver';
 import { DeployRefused, FileError, RepoError } from '../errors';
+import { jsonIndentOf } from '../formats/formats';
 import { Deployer } from '../ports/Deployer';
 import { Repo } from '../ports/Repo';
 import { loadConfig, productOf, writeFile } from './workspace';
@@ -97,11 +98,32 @@ const decodeDeployFile = Schema.decodeUnknownEffect(Schema.fromJsonString(Deploy
 const readDeployFile = Effect.fnUntraced(function* (commit: string, id: string) {
   const path = deployRecordPath(id);
   const found = yield* (yield* Repo).fileAt({ commit, path });
-  if (!found) return { blob: null, file: undefined };
+  if (!found) return { blob: null, file: undefined, text: undefined };
   const file = yield* decodeDeployFile(found.text).pipe(
     Effect.mapError((e) => new FileError({ path, message: e.message })),
   );
-  return { blob: found.blob, file };
+  return { blob: found.blob, file, text: found.text };
+});
+
+/**
+ * The indent a record is written with, so it passes the repo's formatter: the
+ * record's own, else the product's first JSON version file's (tabs under
+ * Biome's defaults), else two spaces.
+ */
+const recordIndent = Effect.fnUntraced(function* (
+  commit: string,
+  recordText: string | undefined,
+  product: Product,
+) {
+  const own = recordText === undefined ? undefined : jsonIndentOf(recordText);
+  if (own !== undefined) return own;
+  const json = product.versionFiles.find((f) => f.format === 'json' || f.format === 'expo-app');
+  if (json) {
+    const found = yield* (yield* Repo).fileAt({ commit, path: json.file });
+    const indent = found ? jsonIndentOf(found.text) : undefined;
+    if (indent !== undefined) return indent;
+  }
+  return '  ';
 });
 
 /** How many times a local record is retried when main moves under it. */
@@ -287,6 +309,7 @@ export const deploy = Effect.fn('Charlotte.deploy')(function* (options: {
 
   const contents = formatDeployFile(
     withRecord({ file: own.file, product: options.product, target: resolved.name, record }),
+    yield* recordIndent(main, own.text, product),
   );
   const message = `deploy: ${options.product} ${decision.version ?? commit.slice(0, 12)} to production (${resolved.name}${options.rollback ? ', rollback' : ''})`;
 

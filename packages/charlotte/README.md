@@ -241,7 +241,7 @@ In [12-factor](https://12factor.net/build-release-run) terms a _release_ is a de
 
 ### The record of what's live
 
-`.charlotte/deploys/<product>.json`, one file per product, written only by charlotte: each target's last successful production deploy.
+`.charlotte/deploys/<product>.json`, one file per product, written only by charlotte: each target's last successful production deploy. It's written with the file's own indent, or for a new file with that of the product's first JSON version file, so it passes the repo's formatter (tabs under Biome's defaults).
 
 ```json
 {
