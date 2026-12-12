@@ -1,11 +1,11 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
 
-// The building blocks (src/npm) are for deploy scripts and commands; the
+// The building blocks (src/npm, src/github) are for deploy scripts and commands; the
 // core (everything else) stays general and never imports them.
 const SRC = resolve(import.meta.dirname, '../src');
-const BLOCKS = ['npm'];
+const BLOCKS = ['npm', 'github'].filter((b) => existsSync(join(SRC, b)));
 const files = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith('.ts') ? [join(dir, e.name)] : [],
