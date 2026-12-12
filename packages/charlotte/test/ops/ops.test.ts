@@ -120,7 +120,9 @@ describe('version and commit', () => {
       /^# zig changelog\n\n## 1\.2\.0 \(\d{4}-\d\d-\d\d\)\n\n- Times follow your zone\.\n$/,
     );
     // The app's `none` stays for the app's own release.
-    expect(read('.charlotte/changes/a.md')).toBe('---\napp: none\n---\nTimes follow your zone.\n');
+    expect(read('.charlotte/changes/a.md')).toBe(
+      '---\napp: none\n---\n\nTimes follow your zone.\n',
+    );
     expect(git('status', '--porcelain')).toBe('');
     expect(git('log', '-1', '--format=%s')).toBe('release: zig 1.2.0');
     expect(git('rev-parse', 'zig-v1.2.0^{commit}')).toBe(git('rev-parse', 'HEAD'));
