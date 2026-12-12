@@ -11,11 +11,11 @@ import { gitRepoLayer } from '../../src/adapters/git';
 import { type DeployContext, type DeployEvent, deploy } from '../../src/ops/deploy';
 import { status } from '../../src/ops/inspect';
 
-// Each deploy appends its environment and version to deployed.log, outside the repo, and a pre-release's `pre=`.
+// Each deploy appends its environment and version to deployed.log, outside the repo, a pre-release's `pre=`, and `dry` on a dry run.
 const logCommand = (log: string) => [
   'node',
   '-e',
-  `require('fs').appendFileSync(${JSON.stringify(log)}, process.env.CHARLOTTE_ENVIRONMENT + ' ' + (process.env.CHARLOTTE_VERSION ?? process.env.CHARLOTTE_COMMIT) + (process.env.CHARLOTTE_PRERELEASE ? ' pre=' + process.env.CHARLOTTE_PRERELEASE : '') + '\\n')`,
+  `require('fs').appendFileSync(${JSON.stringify(log)}, process.env.CHARLOTTE_ENVIRONMENT + ' ' + (process.env.CHARLOTTE_VERSION ?? process.env.CHARLOTTE_COMMIT) + (process.env.CHARLOTTE_PRERELEASE ? ' pre=' + process.env.CHARLOTTE_PRERELEASE : '') + (process.env.CHARLOTTE_DRY_RUN ? ' dry' : '') + '\\n')`,
 ];
 
 let root = '';
@@ -646,6 +646,65 @@ describe('what it tells as it goes', () => {
     expect(tags()).toEqual(['Planned', 'Started', 'Finished']);
     const finished = events[2];
     expect(finished?._tag === 'Finished' && finished.failure).toContain('exited 3');
+  });
+
+  it('runs a command that honours CHARLOTTE_DRY_RUN on a dry run, and records nothing', async () => {
+    const cfg = config();
+    write(
+      '.charlotte/config.json',
+      JSON.stringify(
+        {
+          ...cfg,
+          products: {
+            ...cfg.products,
+            db: {
+              ...cfg.products.db,
+              deploy: {
+                migrations: {
+                  staging: { ...cfg.products.db.deploy.migrations.staging, dryRun: 'command' },
+                  production: {
+                    ...cfg.products.db.deploy.migrations.production,
+                    dryRun: 'command',
+                  },
+                },
+              },
+            },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    commitAll('db deploys honour CHARLOTTE_DRY_RUN');
+    git('push', '-q', 'origin', 'main');
+    release('db', '1.1.0-rc.1');
+    const prod = await run({
+      product: 'db',
+      environment: 'production',
+      dryRun: true,
+      context: laptop,
+    });
+    expect(Exit.isSuccess(prod)).toBe(true);
+    expect(tags()).toEqual(['Planned', 'Started', 'Finished']);
+    expect(planOf().runsOnDryRun).toBe(true);
+    await run({ product: 'db', environment: 'staging', dryRun: true, context: laptop });
+    // The same environment as a real deploy, version and stage included.
+    expect(deployed()).toEqual([
+      'production 1.1.0-rc.1 pre=rc.1 dry',
+      `staging ${git('rev-parse', 'HEAD')} dry`,
+    ]);
+    expect(remoteFile('.charlotte/deploys/db.json')).toBeUndefined();
+    expect(remoteRef('refs/deploys/staging/db/migrations')).toBeUndefined();
+  });
+
+  it('a real deploy clears a CHARLOTTE_DRY_RUN it inherits', async () => {
+    process.env.CHARLOTTE_DRY_RUN = '1';
+    try {
+      await run({ product: 'site', environment: 'staging', context: laptop });
+    } finally {
+      delete process.env.CHARLOTTE_DRY_RUN;
+    }
+    expect(deployed()).toEqual([`staging ${git('rev-parse', 'HEAD')}`]);
   });
 
   it('a dry run tells only the plan', async () => {

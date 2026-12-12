@@ -72,7 +72,13 @@ export const renderPlan = (plan: DeployPlan, color: boolean): string => {
   const would: Row[] =
     plan.dryRun && plan.checks.every((c) => c.ok)
       ? [
-          { mark: EMOJI.start, label: 'would run', value: commandText(plan.command) },
+          plan.runsOnDryRun
+            ? {
+                mark: EMOJI.start,
+                label: 'runs',
+                value: `CHARLOTTE_DRY_RUN=1 ${commandText(plan.command)}`,
+              }
+            : { mark: EMOJI.start, label: 'would run', value: commandText(plan.command) },
           ...(plan.ref
             ? [{ mark: EMOJI.ref, label: 'would move', value: `${plan.ref}  ${movement(plan)}` }]
             : []),
@@ -126,7 +132,13 @@ export const renderOutcome = (options: {
 }): string => {
   const { outcome: o, links, color } = options;
   if (o.dryRun)
-    return `${EMOJI.skipped} ${paint('dry run: nothing was run or recorded', 'dim', color)}`;
+    return `${EMOJI.skipped} ${paint(
+      o.runsOnDryRun
+        ? 'dry run: the command ran with CHARLOTTE_DRY_RUN=1; nothing was recorded'
+        : 'dry run: nothing was run or recorded',
+      'dim',
+      color,
+    )}`;
   const kept = (): string => {
     if (o.ref)
       return o.recorded === 'written'
