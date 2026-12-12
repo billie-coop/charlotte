@@ -4,8 +4,8 @@ run-name: Deploy docs ${{ inputs.ref }}
 # Builds the docs site (apps/website) at a release tag and deploys it to GitHub
 # Pages at https://billie-coop.github.io/charlotte/.
 #
-# charlotte runs this through its `docs` deploy target
-# (.github/scripts/deploy-docs.sh), from the Release workflow, so the docs
+# charlotte runs this through its `docs` deploy target (charlotte-github
+# run-workflow), from the Release workflow, so the docs
 # match the newest release on npm and charlotte records what's live. Run it
 # by hand only through `bun run charlotte deploy charlotte production --target docs`.
 #

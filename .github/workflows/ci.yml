@@ -65,7 +65,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # charlotte's check action, used here from the checkout.
       - name: Check change files
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: bun run charlotte check --base "origin/$BASE_REF" --summary "$GITHUB_STEP_SUMMARY"
+        uses: ./packages/charlotte/src/github/check
+        with:
+          charlotte: bun run charlotte
