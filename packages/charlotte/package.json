@@ -1,6 +1,6 @@
 {
   "name": "@billie-coop/charlotte",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Versions, tags and changelogs per product in a monorepo, from change files, and the deploys that ship them",
   "keywords": [
     "changelog",
