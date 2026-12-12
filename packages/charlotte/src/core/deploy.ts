@@ -49,13 +49,14 @@ export const DeployFile = Schema.Struct({
 });
 export type DeployFile = typeof DeployFile.Type;
 
-export const formatDeployFile = (file: DeployFile): string => {
+/** `indent` follows the repo: the record's own, or its product's JSON version file (see `deploy`). */
+export const formatDeployFile = (file: DeployFile, indent = '  '): string => {
   const targets = Object.fromEntries(
     Object.keys(file.targets)
       .sort()
       .map((name) => [name, file.targets[name]]),
   );
-  return `${JSON.stringify({ ...file, targets }, null, 2)}\n`;
+  return `${JSON.stringify({ ...file, targets }, null, indent)}\n`;
 };
 
 export const withRecord = (options: {
