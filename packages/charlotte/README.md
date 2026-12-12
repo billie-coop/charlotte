@@ -79,7 +79,7 @@ Times follow your time zone when you travel.
 | `releaseAfter`   | Products that release first, such as a library an app compiles in: `version` refuses while one of them has pending change files ([The rules](#the-rules)).                                                                                                                                                   |
 | `changeFiles`    | `optional` lets a branch change the product without a change file: for a site deployed on every push and released now and then. `required` when left out.                                                                                                                                                    |
 | `deploy`         | What the product deploys, by target name ([Deploys](#deploys)).                                                                                                                                                                                                                                              |
-| `forge`          | Where `charlotte release` publishes, and what `dash` links commits to: `github` or `none`.                                                                                                                                                                                                                   |
+| `forge`          | Where `charlotte release` publishes, and what `dash` links commits to: `none`, `github`, or another package's forge adapter by its module specifier ([Ports and adapters](#ports-and-adapters)). On GitHub Actions, the `github` forge also puts the run's link and actor in deploy records.                 |
 | `timeZone`       | The IANA time zone that dates each release's changelog section (`America/Vancouver`). The machine's own when left out, and a CI runner's is UTC, so a release cut in CI in the evening in the Americas is dated the next day without it.                                                                     |
 
 ### Version formats
@@ -310,14 +310,25 @@ Pushing the ref needs write access to the repository. In CI, `--record-out <file
 
 The core (change files, versions, the rules, changelogs, self-checks) does no IO. Everything outside goes through a port, and each port has adapters:
 
-| Port       | Does                                                                                            | Adapters                                                                                                |
-| ---------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `Repo`     | Changed files, tags, commit, atomic push, a one-file commit on another branch, the staging refs | `git`                                                                                                   |
-| `Commands` | Runs a bump condition's script and collects its output                                          | `process`                                                                                               |
-| `Forge`    | Publishes a release; makes a commit's URL, without a request                                    | `github` (REST, with `GITHUB_TOKEN` and `GITHUB_REPOSITORY`; commit URLs from the remote's URL), `none` |
-| `Deployer` | Runs one deploy and waits                                                                       | `command`: runs any program, live                                                                       |
+| Port       | Does                                                                                            | Adapters                                                                                                              |
+| ---------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `Repo`     | Changed files, tags, commit, atomic push, a one-file commit on another branch, the staging refs | `git`                                                                                                                 |
+| `Commands` | Runs a bump condition's script and collects its output                                          | `process`                                                                                                             |
+| `Forge`    | Publishes a release; makes a commit's URL, without a request                                    | `github` (REST, with `GITHUB_TOKEN` and `GITHUB_REPOSITORY`; commit URLs from the remote's URL; in `/github`), `none` |
+| `Deployer` | Runs one deploy and waits                                                                       | `command`: runs any program, live                                                                                     |
 
 Files go through Effect's `FileSystem`. A different forge is a new adapter; nothing in the core changes.
+
+### Adapters outside the core
+
+Anything tied to one service lives in its own entry point of the package, not in the core: `@billie-coop/charlotte/github` holds the GitHub forge (releases, commit links, the Actions run in deploy records). The core never imports it. When a config names an adapter, charlotte loads it then, so a repository that never mentions GitHub never runs GitHub code.
+
+A config names an adapter one of two ways:
+
+- **A short name** for charlotte's own: `"forge": { "adapter": "github" }`. Nothing more to install: it's part of `@billie-coop/charlotte`.
+- **A module specifier** for anyone else's: a package the repository installs (`"@acme/charlotte-forgejo"`), or a file in it (`"./tools/forge.mjs"`), resolved from the repository root.
+
+An adapter module exports the parts it provides. A forge is `export const forge = { layer, ciContext }`: `layer({ remote })` gives the `Forge` port, and the optional `ciContext(env)` gives the CI run's `actor` and `runUrl` for deploy records. The types are `ForgeAdapter` and `AdapterModule` in `@billie-coop/charlotte`. `charlotte check` loads the forge too, so a name that doesn't resolve fails the pull request rather than the release.
 
 ## Recipe: Expo over-the-air updates
 

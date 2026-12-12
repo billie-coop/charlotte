@@ -84,9 +84,3 @@ export const githubForgeLayer = (
       });
     }),
   );
-
-/** The `none` forge adapter: publishes nothing. */
-export const noForgeLayer: Layer.Layer<Forge> = Layer.succeed(
-  Forge,
-  Forge.of({ createRelease: () => Effect.undefined, commitUrl: () => Effect.undefined }),
-);

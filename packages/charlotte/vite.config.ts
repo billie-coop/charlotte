@@ -7,7 +7,8 @@ export default defineConfig({
     testTimeout: 20_000,
   },
   pack: {
-    entry: ['src/index.ts', 'src/cli.ts'],
+    // Each adapter is its own entry point, which the core only imports lazily, when a config names it.
+    entry: { index: 'src/index.ts', cli: 'src/cli.ts', github: 'src/github/index.ts' },
     format: ['esm'],
     platform: 'node',
     dts: true,

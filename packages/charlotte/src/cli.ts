@@ -14,7 +14,8 @@ import { commandDeployerLayer } from './adapters/commandDeployer';
 import { processCommandsLayer } from './adapters/commands';
 import { serveDash } from './adapters/dashServer';
 import { gitRepoLayer } from './adapters/git';
-import { githubForgeLayer, noForgeLayer } from './adapters/github';
+import { adaptersLayer } from './adapters/load';
+import { noForgeLayer } from './adapters/noForge';
 import type { ChangeKind } from './core/changes';
 import { ENVIRONMENTS, isEnvironment } from './core/deploy';
 import { BUMPS } from './core/semver';
@@ -27,8 +28,14 @@ import { commit, notes, publishRelease, push, readPlan, writePlan } from './ops/
 import { renderStatus } from './ops/statusView';
 import { colorOn } from './ops/style';
 import { version } from './ops/version';
+import { forgeAdapterOf } from './ops/forge';
 import { loadConfig } from './ops/workspace';
+import type { ForgeAdapter } from './ports/Adapter';
 import { Forge } from './ports/Forge';
+
+/** The Forge port for the config's forge, or the `none` one. */
+const forgeLayer = (forge: ForgeAdapter | undefined, remote = 'origin') =>
+  forge ? forge.layer({ remote }) : noForgeLayer;
 
 const describeError = (error: CharlotteError): string[] => {
   switch (error._tag) {
@@ -272,7 +279,7 @@ const notesCommand = Command.make('notes', { tag: Argument.String('tag') }, ({ t
 const releaseCommand = Command.make('release', { tag: Argument.String('tag') }, ({ tag }) =>
   Effect.gen(function* () {
     const config = yield* loadConfig();
-    const forge = config.forge?.adapter === 'github' ? githubForgeLayer() : noForgeLayer;
+    const forge = forgeLayer(yield* forgeAdapterOf(config));
     const url = yield* publishRelease(tag).pipe(Effect.provide(forge));
     yield* Console.log(url ? `Published ${url}` : 'No forge configured; nothing published');
   }).pipe(reported(Option.none())),
@@ -377,10 +384,6 @@ const deployCommand = Command.make(
           message: `"${environment}" is not an environment: ${ENVIRONMENTS.join(' or ')}`,
         });
       const env = process.env;
-      const runUrl =
-        env.GITHUB_SERVER_URL && env.GITHUB_REPOSITORY && env.GITHUB_RUN_ID
-          ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`
-          : undefined;
       const color = colorOn(process.stdout);
       // Once the checks are shown, a refusal needn't repeat them.
       let planned = false;
@@ -411,9 +414,10 @@ const deployCommand = Command.make(
           ).pipe(Effect.ignore);
           process.exitCode = 1;
         });
-      const config = yield* loadConfig();
-      const forge =
-        config.forge?.adapter === 'github' ? githubForgeLayer({ remote }) : noForgeLayer;
+      const forgeAdapter = yield* forgeAdapterOf(yield* loadConfig());
+      const forge = forgeLayer(forgeAdapter, remote);
+      // The CI run comes from the forge's adapter, when it has one: GitHub's reads GitHub Actions.
+      const ci = forgeAdapter?.ciContext?.(env) ?? {};
       const outcome = yield* deploy({
         product,
         environment,
@@ -426,7 +430,7 @@ const deployCommand = Command.make(
         branch,
         noFetch,
         recordOut: Option.isSome(recordOut) ? yield* fromCwd(recordOut.value) : undefined,
-        context: { inCi: env.CI === 'true', actor: env.GITHUB_ACTOR, runUrl },
+        context: { inCi: env.CI === 'true', actor: ci.actor, runUrl: ci.runUrl },
         onEvent,
       }).pipe(Effect.catchTags({ DeployRefused: stopped, DeployFailed: stopped }));
       if (outcome === undefined) return;
@@ -465,10 +469,10 @@ const dashCommand = Command.make(
     Effect.gen(function* () {
       // The forge links change files to their commits; the config at start picks it.
       const config = yield* loadConfig().pipe(Effect.option);
-      const forge =
-        Option.isSome(config) && config.value.forge?.adapter === 'github'
-          ? githubForgeLayer({ remote: options.remote })
-          : noForgeLayer;
+      const forge = forgeLayer(
+        Option.isSome(config) ? yield* forgeAdapterOf(config.value) : undefined,
+        options.remote,
+      );
       return yield* Effect.scoped(
         serveDash({
           ...options,
@@ -515,6 +519,7 @@ const services = Layer.mergeAll(
   repo,
   processCommandsLayer.pipe(Layer.provide(repo)),
   commandDeployerLayer.pipe(Layer.provide(repo)),
+  adaptersLayer.pipe(Layer.provide(repo)),
 ).pipe(Layer.provideMerge(NodeServices.layer));
 
 charlotte.pipe(

@@ -195,7 +195,11 @@ export const Product = Schema.Struct({
 });
 export type Product = typeof Product.Type;
 
-export const ForgeConfig = Schema.Struct({ adapter: Schema.Literals(['github', 'none']) });
+/**
+ * `none`, `github` (charlotte's `@billie-coop/charlotte/github`), or another
+ * package's forge adapter by its module specifier.
+ */
+export const ForgeConfig = Schema.Struct({ adapter: NonEmpty });
 
 export const CharlotteConfig = Schema.Struct({
   products: Schema.Record(Schema.String, Product),

@@ -14,6 +14,7 @@ import type { Bump } from '../core/semver';
 import { CheckFailed, ConfigError } from '../errors';
 import { Repo } from '../ports/Repo';
 import { evaluateConditions } from './conditions';
+import { forgeAdapterOf } from './forge';
 import { readCurrentVersion } from './version';
 import { loadConfig, readChanges, readFileIfExists, writeFile } from './workspace';
 
@@ -182,6 +183,8 @@ export const status = Effect.fn('Charlotte.status')(function* (options: {
 export const check = Effect.fn('Charlotte.check')(function* (options: { readonly base: string }) {
   const repo = yield* Repo;
   const config = yield* loadConfig();
+  // The forge adapter loads here too, so a name that doesn't resolve fails the pull request, not the release.
+  yield* forgeAdapterOf(config);
   const changedFiles = yield* repo.changedSince(options.base);
   const parsed = yield* readChanges();
   const touchedChangeFiles = changedFiles

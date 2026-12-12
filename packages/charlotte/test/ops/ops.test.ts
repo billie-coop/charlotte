@@ -7,6 +7,7 @@ import { Effect, Exit, Layer } from 'effect';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { processCommandsLayer } from '../../src/adapters/commands';
 import { gitRepoLayer } from '../../src/adapters/git';
+import { adaptersLayer } from '../../src/adapters/load';
 import { Forge } from '../../src/ports/Forge';
 import { check, status } from '../../src/ops/inspect';
 import { commit, publishRelease } from '../../src/ops/publish';
@@ -71,9 +72,11 @@ const commitAll = (message: string) => {
 
 const layer = () => {
   const repo = gitRepoLayer(dir);
-  return Layer.mergeAll(repo, processCommandsLayer.pipe(Layer.provide(repo))).pipe(
-    Layer.provideMerge(NodeServices.layer),
-  );
+  return Layer.mergeAll(
+    repo,
+    processCommandsLayer.pipe(Layer.provide(repo)),
+    adaptersLayer.pipe(Layer.provide(repo)),
+  ).pipe(Layer.provideMerge(NodeServices.layer));
 };
 const runOk = <A, E>(effect: Effect.Effect<A, E, Layer.Success<ReturnType<typeof layer>>>) =>
   Effect.runPromise(effect.pipe(Effect.provide(layer())));

@@ -6,7 +6,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices';
 import { Effect, Layer } from 'effect';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { gitRepoLayer } from '../../src/adapters/git';
-import { githubForgeLayer, githubRepoUrl } from '../../src/adapters/github';
+import { githubForgeLayer, githubRepoUrl } from '../../src/github/index';
 import { dashSnapshot } from '../../src/ops/dash';
 
 const command = { adapter: 'command', command: ['true'] };

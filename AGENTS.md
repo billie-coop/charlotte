@@ -5,6 +5,7 @@ Versions, tags and changelogs per product in a monorepo, from change files, and 
 ## Layout
 
 - `packages/charlotte`: the published package. Source in `src/`, tests in `test/`, the CLI in `src/cli.ts`. The core (`src/core`) does no IO; everything outside goes through the ports in `src/ports`, with adapters in `src/adapters`.
+- Adapters tied to one service (`src/github`) are entry points of their own (`@billie-coop/charlotte/github`). Nothing imports them except `src/adapters/load.ts`, lazily, when a config names them; a test enforces it.
 - `packages/charlotte/README.md` is the docs: the npm README and, a page per h2, the docs site. Change the docs there.
 - `apps/website`: the docs site (Vite, React, Tailwind), deployed to GitHub Pages by `docs.yml`. Its overview (`src/components/Overview.tsx`) is written by hand.
 - `.charlotte/`: charlotte's own release config, change files and deploy records. charlotte releases itself.
