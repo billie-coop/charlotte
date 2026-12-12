@@ -248,6 +248,34 @@ In [12-factor](https://12factor.net/build-release-run) terms a _release_ is a de
 | `identity`              | `tag` (the default): production deploys only the product's newest release tag. `commit`: only the newest commit on main, for a deploy of data that changes between releases; no rollback.                                                                                                                                                                                                                                               |
 | `dependsOn`             | Production deploys that must be live first: another `product`'s, or with only `target`, another target of this product. `atLeast`: that version or newer, in SemVer's order (`1.0.0-rc.3` is older than `1.0.0`). `match`: a template, as for [derived fields](#derived-fields); the live version must render the same as the one being deployed, so `{major}.{minor}` asks for the same minor. charlotte checks; it sequences nothing. |
 
+### A GitHub workflow
+
+`charlotte-github run-workflow`, part of `@billie-coop/charlotte`, is a deploy command for a deploy that GitHub only does from a workflow, such as GitHub Pages:
+
+```json
+"docs": {
+  "production": {
+    "adapter": "command",
+    "command": ["npx", "--no-install", "charlotte-github", "run-workflow", "docs.yml", "--input", "ref={tag}"],
+    "dryRun": "command",
+    "from": "anywhere"
+  }
+}
+```
+
+It dispatches the workflow (it needs a `workflow_dispatch` trigger), follows the exact run that started, and fails when the run fails. With `CHARLOTTE_DRY_RUN=1` it checks that the workflow exists and is enabled, and runs nothing. It needs `GITHUB_TOKEN` (or `GH_TOKEN`) with `actions: write`, and reads `GITHUB_REPOSITORY` and `GITHUB_API_URL` as Actions sets them.
+
+| Flag                | Meaning                                                                                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<workflow>`        | The workflow's file name (`docs.yml`) or id.                                                                                                                                                |
+| `--ref`             | The branch or tag whose copy of the workflow runs; the repository's default branch by default.                                                                                              |
+| `--input`           | `name=value`, as often as needed. `--ref` and the values can hold `{tag}`, `{version}`, `{commit}`, `{product}`, `{target}`, `{environment}` and `{prerelease}`, filled from `CHARLOTTE_*`. |
+| `--repository`      | `owner/name`, for a workflow in another repository.                                                                                                                                         |
+| `--run-name-input`  | For a GitHub that doesn't say which run a dispatch started (GitHub Enterprise Server): an input charlotte fills with an id, which the workflow puts in its `run-name`.                      |
+| `--timeout-minutes` | How long to wait for the run; 60 by default.                                                                                                                                                |
+
+`@billie-coop/charlotte/github` exports the steps for a script of your own: `githubSettings`, `defaultBranch`, `checkWorkflow`, `dispatchWorkflow` (resolves with the run, `{ runId, url }`), `waitForRun`, and `runWorkflow` for all of them.
+
 ### A docs site
 
 A package's docs site can be set up two ways:

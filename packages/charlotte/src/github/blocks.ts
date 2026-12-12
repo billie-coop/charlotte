@@ -1,5 +1,5 @@
 /** The GitHub building blocks as Effects; `index.ts` gives them to scripts as promises. */
-import { Effect, Schema } from 'effect';
+import { Console, Duration, Effect, Schedule, Schema } from 'effect';
 import { fail } from '../kit/kit';
 
 export interface GithubSettings {
@@ -90,4 +90,177 @@ export const createRelease = (options: {
       },
     );
     return created.html_url;
+  });
+
+const Run = Schema.Struct({
+  id: Schema.Int,
+  html_url: Schema.String,
+  status: Schema.String,
+  conclusion: Schema.NullOr(Schema.String),
+  display_title: Schema.optionalKey(Schema.String),
+});
+
+const workflowPath = (settings: GithubSettings, workflow: string) =>
+  `/repos/${settings.repository}/actions/workflows/${encodeURIComponent(workflow)}`;
+
+/** The repository's default branch. */
+export const defaultBranch = (settings: GithubSettings) =>
+  request(
+    settings,
+    Schema.Struct({ default_branch: Schema.String }),
+    'GET',
+    `/repos/${settings.repository}`,
+  ).pipe(Effect.map((r) => r.default_branch));
+
+/** Fails unless the workflow exists and is enabled; returns its name. */
+export const checkWorkflow = (settings: GithubSettings, workflow: string) =>
+  Effect.gen(function* () {
+    const found = yield* request(
+      settings,
+      Schema.Struct({ name: Schema.String, state: Schema.String }),
+      'GET',
+      workflowPath(settings, workflow),
+    );
+    if (found.state !== 'active')
+      return yield* fail(`${workflow} in ${settings.repository} is ${found.state}`);
+    return found.name;
+  });
+
+export interface DispatchOptions {
+  /** The workflow's file name (`docs.yml`) or id; it needs a `workflow_dispatch` trigger. */
+  readonly workflow: string;
+  /** The branch or tag whose workflow file runs. */
+  readonly ref: string;
+  readonly inputs?: Readonly<Record<string, string>> | undefined;
+  /**
+   * For a GitHub that doesn't say which run a dispatch started (GitHub Enterprise
+   * Server): an input filled with an id, which the workflow puts in its `run-name`.
+   */
+  readonly runNameInput?: string | undefined;
+  readonly pollInterval?: Duration.Input | undefined;
+}
+
+/** Starts the workflow and returns the run it started. */
+export const dispatchWorkflow = (settings: GithubSettings, o: DispatchOptions) =>
+  Effect.gen(function* () {
+    const path = workflowPath(settings, o.workflow);
+    const id = `charlotte-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const inputs = {
+      ...o.inputs,
+      ...(o.runNameInput === undefined ? {} : { [o.runNameInput]: id }),
+    };
+    const sent = yield* call(settings, 'POST', `${path}/dispatches`, {
+      ref: o.ref,
+      inputs,
+      return_run_details: true,
+    });
+    if (sent.status === 200)
+      return yield* Schema.decodeUnknownEffect(
+        Schema.fromJsonString(
+          Schema.Struct({ workflow_run_id: Schema.Int, html_url: Schema.String }),
+        ),
+      )(sent.text).pipe(
+        Effect.map((d) => ({ runId: d.workflow_run_id, url: d.html_url })),
+        Effect.mapError((e) => fail(`GitHub's answer to the dispatch: ${e.message}`)),
+      );
+    if (sent.status !== 204)
+      return yield* fail(`GitHub POST ${path}/dispatches: ${sent.status} ${sent.text}`);
+    if (o.runNameInput === undefined)
+      return yield* fail(
+        `${o.workflow} started, but GitHub didn't say which run it is, so it can't be followed. ` +
+          'Name an input the workflow puts in its run-name (runNameInput, --run-name-input).',
+      );
+    // Look for it among the newest dispatched runs, for about a minute.
+    const runs = Schema.Struct({ workflow_runs: Schema.Array(Run) });
+    const found = yield* request(
+      settings,
+      runs,
+      'GET',
+      `${path}/runs?event=workflow_dispatch&per_page=30`,
+    ).pipe(
+      Effect.map((r) => r.workflow_runs.find((run) => run.display_title?.includes(id))),
+      Effect.filterOrFail(
+        (run) => run !== undefined,
+        () => fail(`no run of ${o.workflow} named ${id}`),
+      ),
+      Effect.retry({ times: 12, schedule: Schedule.spaced(o.pollInterval ?? Duration.seconds(5)) }),
+    );
+    return { runId: found.id, url: found.html_url };
+  });
+
+/** Waits for the run to finish; fails unless it succeeds. */
+export const waitForRun = (
+  settings: GithubSettings,
+  o: {
+    readonly runId: number;
+    readonly timeoutMinutes?: number | undefined;
+    readonly pollInterval?: Duration.Input | undefined;
+  },
+) =>
+  Effect.gen(function* () {
+    const minutes = o.timeoutMinutes ?? 60;
+    const finished = yield* request(
+      settings,
+      Run,
+      'GET',
+      `/repos/${settings.repository}/actions/runs/${o.runId}`,
+    ).pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced(o.pollInterval ?? Duration.seconds(5)),
+        until: (r) => r.status === 'completed',
+      }),
+      Effect.timeoutOrElse({
+        duration: Duration.minutes(minutes),
+        orElse: () => Effect.fail(fail(`run ${o.runId} hadn't finished after ${minutes} minutes`)),
+      }),
+    );
+    if (finished.conclusion !== 'success')
+      return yield* fail(
+        `${finished.html_url} ended ${finished.conclusion ?? 'without a conclusion'}`,
+      );
+    return finished.html_url;
+  });
+
+export interface RunWorkflowOptions extends Omit<DispatchOptions, 'ref'> {
+  /** The repository's default branch when left out. */
+  readonly ref?: string | undefined;
+  readonly timeoutMinutes?: number | undefined;
+  /** Check the workflow and dispatch nothing. */
+  readonly dryRun?: boolean | undefined;
+  readonly settings?: GithubSettings | undefined;
+}
+
+/** Checks the workflow, dispatches it, follows its run and fails when the run fails; a dry run only checks. */
+export const runWorkflow = (o: RunWorkflowOptions) =>
+  Effect.gen(function* () {
+    const settings = o.settings ?? (yield* githubSettings());
+    const ref = o.ref ?? (yield* defaultBranch(settings));
+    const name = yield* checkWorkflow(settings, o.workflow);
+    const what = `${name} (${o.workflow}) at ${ref}`;
+    if (o.dryRun) {
+      yield* Console.log(`Would run ${what}, inputs ${JSON.stringify(o.inputs ?? {})}`);
+      return;
+    }
+    const { runId, url } = yield* dispatchWorkflow(settings, { ...o, ref });
+    yield* Console.log(`Running ${what}: ${url}`);
+    yield* waitForRun(settings, {
+      runId,
+      timeoutMinutes: o.timeoutMinutes,
+      pollInterval: o.pollInterval,
+    });
+    yield* Console.log(`${name} succeeded: ${url}`);
+  });
+
+/** `{tag}`, `{version}`… filled from `values`; fails on one with no value. */
+export const fillTemplate = (text: string, values: Readonly<Record<string, string | undefined>>) =>
+  Effect.gen(function* () {
+    const missing: string[] = [];
+    const filled = text.replace(/\{([A-Za-z]+)\}/g, (whole, name: string) => {
+      const value = values[name];
+      if (value === undefined) missing.push(name);
+      return value ?? whole;
+    });
+    if (missing.length > 0)
+      return yield* fail(`"${text}" needs {${missing[0]}}, which this deploy has none of`);
+    return filled;
   });
