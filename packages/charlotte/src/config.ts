@@ -172,8 +172,21 @@ export const Product = Schema.Struct({
   group: Schema.optionalKey(NonEmpty),
   /** `<product id>-v` when left out. */
   tagPrefix: Schema.optionalKey(NonEmpty),
-  /** Globs: a change under any of them needs a change file for this product. */
+  /** Globs: a change under any of them needs a change file for this product. `!pattern` leaves files out. */
   paths: Schema.Array(NonEmpty).check(Schema.isMinLength(1)),
+  /**
+   * Changes that don't count for `check`: in a file matching `files`, a change
+   * only to these `keys` (dot paths) doesn't need a change file.
+   */
+  ignore: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        files: NonEmpty,
+        format: Schema.Literal('json'),
+        keys: Schema.Array(NonEmpty).check(Schema.isMinLength(1)),
+      }),
+    ),
+  ),
   /** The first file is the source of truth; every file must agree with it. */
   versionFiles: Schema.Array(VersionFile).check(Schema.isMinLength(1)),
   changelog: NonEmpty,

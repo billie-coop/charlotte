@@ -8,7 +8,7 @@
  */
 import { type CharlotteConfig, isDerived, type Product } from '../config';
 import type { ChangeFile, ParseResult } from './changes';
-import { matchesAny } from './glob';
+import { isNegated, matchesAny } from './glob';
 import {
   BUMPS,
   type Bump,
@@ -145,6 +145,8 @@ export interface CheckInput {
   /** Each product's bump conditions, for the products that have any. */
   readonly conditions: ReadonlyMap<string, readonly ConditionOutcome[]>;
   readonly changesDir: string;
+  /** Changed files that don't count for a product (its `ignore`), by product. */
+  readonly ignored?: ReadonlyMap<string, ReadonlySet<string>> | undefined;
 }
 
 export interface CheckResult {
@@ -181,7 +183,9 @@ export const checkBranch = (input: CheckInput): CheckResult => {
 
   const productFiles = input.changedFiles.filter((f) => !f.startsWith(`${input.changesDir}/`));
   const touched = Object.entries(products)
-    .filter(([, product]) => productFiles.some((f) => matchesProduct(f, product)))
+    .filter(([id, product]) =>
+      productFiles.some((f) => matchesProduct(f, product) && !input.ignored?.get(id)?.has(f)),
+    )
     .map(([id]) => id);
   const touchedNotes = valid.filter((c) => input.touchedChangeFiles.includes(c.name));
   for (const id of touched) {
@@ -256,6 +260,8 @@ export const releaseConfigProblems = (config: CharlotteConfig): string[] => {
             `${id} ${file.file}: {${name}} in "${file.value}" is not a known placeholder`,
           );
     }
+    if (product.paths.every(isNegated))
+      problems.push(`${id}: paths has only !patterns, so it covers no file`);
     problems.push(...prereleaseProblems(id, product));
     for (const dep of product.releaseAfter ?? [])
       if (dep === id || !config.products[dep])

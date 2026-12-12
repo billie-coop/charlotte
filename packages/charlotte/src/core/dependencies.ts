@@ -4,6 +4,7 @@
  * cover. For `dash`; charlotte checks the first two where they matter
  * (`deploy`, `version`) and sequences nothing.
  */
+import { isNegated } from './glob';
 import type { Product } from '../config';
 
 /** A deploy target that waits on one of another product's; `to` is left out when the dependency names none. */
@@ -107,7 +108,10 @@ export const productLinks = (
     const sharesPaths = ids.flatMap((other) => {
       if (other === id) return [];
       const theirs = products[other]?.paths ?? [];
-      const paths = product.paths.filter((p) => theirs.some((t) => pathsOverlap(p, t)));
+      // Only what a product covers can overlap; a `!pattern` covers nothing.
+      const paths = product.paths.filter(
+        (p) => !isNegated(p) && theirs.some((t) => !isNegated(t) && pathsOverlap(p, t)),
+      );
       return paths.length > 0 ? [{ product: other, paths }] : [];
     });
     links.set(id, {
