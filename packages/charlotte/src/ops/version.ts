@@ -51,6 +51,8 @@ export const ReleasePlan = Schema.Struct({
   notes: Schema.String,
   /** The product's `generate` command: it ran (or on a dry run, would run), and the files it changed are in `files`. */
   generate: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** A test release (`version --test-patch`), cut with nothing pending: for a dry run, never pushed. */
+  test: Schema.optionalKey(Schema.Literal(true)),
 });
 export type ReleasePlan = typeof ReleasePlan.Type;
 
@@ -120,6 +122,8 @@ export const version = Effect.fn('Charlotte.version')(function* (options: {
   readonly product: string;
   readonly allowMajor: boolean;
   readonly dryRun: boolean;
+  /** With nothing pending, cut a test patch from a made-up change, for a dry run of the release setup. */
+  readonly testPatch?: boolean | undefined;
 }) {
   const repo = yield* Repo;
   const config = yield* loadConfig();
@@ -143,14 +147,26 @@ export const version = Effect.fn('Charlotte.version')(function* (options: {
   const changes: ChangeFile[] = parsed.flatMap((r) => (r._tag === 'Parsed' ? [r.change] : []));
 
   const currentVersion = yield* readCurrentVersion(id, product);
-  const decision = decideRelease({
-    id,
-    product,
-    currentVersion,
-    changes,
-    conditions: yield* evaluateConditions(id, product),
-    allowMajor: options.allowMajor,
-  });
+  const conditions = yield* evaluateConditions(id, product);
+  const decide = (pending: readonly ChangeFile[]) =>
+    decideRelease({
+      id,
+      product,
+      currentVersion,
+      changes: pending,
+      conditions,
+      allowMajor: options.allowMajor,
+    });
+  // Nothing pending and a test patch asked for: a made-up change at the smallest
+  // bump the product takes, used up by nothing.
+  const testChange: ChangeFile = {
+    name: '',
+    products: new Map([[id, product.minimumBump ?? 'patch']]),
+    note: 'Test release, from no change file: a dry run only, never pushed.',
+  };
+  let decision = decide(changes);
+  const test = decision._tag === 'Nothing' && options.testPatch === true;
+  if (test) decision = decide([...changes, testChange]);
   if (decision._tag === 'Nothing') return yield* new ReleaseRefused({ reasons: [decision.reason] });
   if (decision._tag === 'Refused') return yield* new ReleaseRefused({ reasons: decision.reasons });
 
@@ -215,6 +231,7 @@ export const version = Effect.fn('Charlotte.version')(function* (options: {
   );
 
   for (const change of decision.used) {
+    if (change === testChange) continue;
     const path = `${CHANGES_DIR}/${change.name}`;
     const rest = withoutProduct(change, id);
     if (rest) writes.set(path, formatChangeFile(rest.products, rest.note));
@@ -233,10 +250,11 @@ export const version = Effect.fn('Charlotte.version')(function* (options: {
     version: decision.version,
     bump: decision.bump,
     tag,
-    message: `release: ${id} ${decision.version}`,
+    message: `release: ${id} ${decision.version}${test ? ' (test)' : ''}`,
     files,
     notes: section.split('\n').slice(1).join('\n').trim(),
     ...(product.generate ? { generate: product.generate.command } : {}),
+    ...(test ? { test: true as const } : {}),
   };
 
   const contentProblems = yield* tryFormat('version files', () =>

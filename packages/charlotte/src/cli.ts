@@ -220,17 +220,23 @@ const versionCommand = Command.make(
       Flag.withDescription('Plan it and write nothing'),
       Flag.withDefault(false),
     ),
+    testPatch: Flag.Boolean('test-patch').pipe(
+      Flag.withDescription(
+        'With nothing pending, cut a test release (a patch, or the minimumBump) for a dry run of the release setup; push refuses it',
+      ),
+      Flag.withDefault(false),
+    ),
     plan: Flag.String('plan').pipe(
       Flag.withDescription('Write the release plan to this file'),
       Flag.optional,
     ),
     summary: summaryFlag,
   },
-  ({ product, major, dryRun, plan: planFile, summary }) =>
+  ({ product, major, dryRun, testPatch, plan: planFile, summary }) =>
     Effect.gen(function* () {
-      const plan = yield* version({ product, allowMajor: major, dryRun });
+      const plan = yield* version({ product, allowMajor: major, dryRun, testPatch });
       if (Option.isSome(planFile)) yield* writePlan(yield* fromCwd(planFile.value), plan);
-      const heading = `${dryRun ? 'Dry run: ' : ''}${plan.name} ${plan.previousVersion} → ${plan.version} (${plan.bump}), tag ${plan.tag}`;
+      const heading = `${dryRun ? 'Dry run: ' : ''}${plan.test ? 'Test release, nothing pending: ' : ''}${plan.name} ${plan.previousVersion} → ${plan.version} (${plan.bump}), tag ${plan.tag}`;
       const files = plan.files.map((f) => `- \`${f}\``).join('\n');
       const generate = plan.generate
         ? dryRun

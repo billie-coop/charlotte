@@ -15,9 +15,11 @@
 # installed charlotte, so the CLI is the version the config was written for.
 # Deploys record the run's actor and page (CHARLOTTE_ACTOR, CHARLOTTE_RUN_URL).
 #
-# A dry run cuts the release on the runner only, shows it, and runs each
-# target's deploy with --dry-run (a target with "dryRun": "command" goes as far
-# as it can without deploying); it pushes and publishes nothing.
+# A dry run cuts the release on the runner only (a test patch when no change
+# file is pending, so a change to the release setup alone can be tried), shows
+# it, and runs each target's deploy with --dry-run (a target with "dryRun":
+# "command" goes as far as it can without deploying); it pushes and publishes
+# nothing.
 
 name: charlotte release
 description: Cut a release with charlotte, push it, publish it and deploy it
@@ -107,7 +109,8 @@ runs:
         CHARLOTTE: ${{ inputs.charlotte }}
         PRODUCT: ${{ inputs.product }}
         MAJOR: ${{ inputs.major == 'true' && '--major' || '' }}
-      run: $CHARLOTTE version "$PRODUCT" $MAJOR --plan "$RUNNER_TEMP/charlotte-plan.json" --summary "$GITHUB_STEP_SUMMARY"
+        TEST_PATCH: ${{ inputs.dry-run == 'true' && '--test-patch' || '' }}
+      run: $CHARLOTTE version "$PRODUCT" $MAJOR $TEST_PATCH --plan "$RUNNER_TEMP/charlotte-plan.json" --summary "$GITHUB_STEP_SUMMARY"
 
     - name: Commit and tag
       id: commit

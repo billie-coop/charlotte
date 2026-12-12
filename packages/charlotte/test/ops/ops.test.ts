@@ -11,7 +11,7 @@ import { forgeLayer } from '../../src/adapters/forge';
 import { gitRepoLayer } from '../../src/adapters/git';
 import { Forge } from '../../src/ports/Forge';
 import { check, status } from '../../src/ops/inspect';
-import { commit, publishRelease } from '../../src/ops/publish';
+import { commit, publishRelease, push } from '../../src/ops/publish';
 import { version } from '../../src/ops/version';
 
 // The `native` condition's output is the contents of native.txt.
@@ -265,6 +265,38 @@ describe('version and commit', () => {
     ]);
     expect(git('status', '--porcelain')).toBe('');
     expect(existsSync(join(dir, 'apps/zig/CHANGELOG.md'))).toBe(false);
+  });
+
+  it('cuts a test release with nothing pending only when asked, and push refuses it', async () => {
+    const refusal = async (exit: Promise<Exit.Exit<unknown, unknown>>) => {
+      const e = await exit;
+      return Exit.isFailure(e) ? JSON.stringify(e.cause) : 'succeeded';
+    };
+    expect(
+      await refusal(runExit(version({ product: 'zig', allowMajor: false, dryRun: true }))),
+    ).toContain('no pending change files with a bump for zig');
+    const plan = await runOk(
+      version({ product: 'zig', allowMajor: false, dryRun: false, testPatch: true }),
+    );
+    // zig's smallest release is a minor.
+    expect(plan).toMatchObject({ version: '1.2.0', bump: 'minor', test: true });
+    expect(plan.message).toBe('release: zig 1.2.0 (test)');
+    expect(read('apps/zig/CHANGELOG.md')).toContain(
+      '- Test release, from no change file: a dry run only, never pushed.',
+    );
+    await runOk(commit({ plan }));
+    expect(git('log', '-1', '--format=%s')).toBe('release: zig 1.2.0 (test)');
+    expect(await refusal(runExit(push({ plan, remote: 'origin', branch: 'main' })))).toContain(
+      'zig-v1.2.0 is a test release',
+    );
+    // With a change file pending, it's the real release, not a test.
+    write('.charlotte/changes/a.md', '---\nzig: minor\n---\nReal.\n');
+    commitAll('feat');
+    const real = await runOk(
+      version({ product: 'zig', allowMajor: false, dryRun: true, testPatch: true }),
+    );
+    expect(real.test).toBeUndefined();
+    expect(real.notes).toContain('Real.');
   });
 
   it('refuses a dirty tree, an existing tag, and disagreeing version files', async () => {
