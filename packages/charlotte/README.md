@@ -437,6 +437,10 @@ bun run verify   # lint, format, typecheck, test and build
 bun run dev      # the docs site, with hot reload
 ```
 
+`mise.toml` pins Node and Bun: run Bun through mise (`mise activate` in your shell, or `mise x -- bun …`). A global Bun can be another version; Bun 1.2.5 fails with a `TextDecoder` error.
+
+charlotte releases itself to npm. npm reviews a brand-new package's first publish and shows a `0.0.0-stage` placeholder until it approves.
+
 Tests run the core as plain functions and the commands against throwaway git repositories.
 
 The docs site in `apps/website` renders this README, a page per section.

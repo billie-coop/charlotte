@@ -11,7 +11,7 @@ Versions, tags and changelogs per product in a monorepo, from change files, and 
 
 ## Commands
 
-mise pins Node and Bun (`mise.toml`); Bun installs and runs scripts.
+mise pins Node and Bun (`mise.toml`); Bun installs and runs scripts. Run Bun through mise (mise activated, or `mise x -- bun …`): a global Bun can be the wrong version, and Bun 1.2.5 fails with a `TextDecoder` error.
 
 ```bash
 bun install
@@ -40,4 +40,5 @@ charlotte releases itself, run from this repo's source (`bun run charlotte`). Th
 - A pull request that changes `packages/charlotte` adds a change file: `bun run charlotte add charlotte:patch --note "…"` (`minor`, `major`, or `none` for a change users won't notice). The note is what users read in the changelog. CI's Change files check fails without one.
 - No version-bump pull request: run the Release workflow (`release.yml`) by hand from `main`, once as a dry run (the default), then with dry run unticked. It runs `verify`, then `charlotte version` (package version, `CHANGELOG.md`, change files used up), `charlotte commit` and `charlotte push` (the release commit and its `v<version>` tag on main), `charlotte release` (the GitHub release), and deploys the release to its two targets.
 - Targets, in `.charlotte/config.json`: `npm` (`.github/scripts/publish-npm.sh`: packs, tries the tarball, publishes with trusted publishing and provenance; pre-releases to `next`) and `docs` (`.github/scripts/deploy-docs.sh`: runs `docs.yml` at the tag and waits). The docs deploy with each release, so they match what's on npm. charlotte records each deploy in `.charlotte/deploys/charlotte.json` on main; deploy only through `charlotte deploy`, or the record goes stale.
+- npm reviews a brand-new package's first publish and shows a `0.0.0-stage` placeholder until it approves.
 - `bun run charlotte status` shows the version, the next release and the pending change files.
