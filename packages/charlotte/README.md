@@ -34,7 +34,7 @@ Times follow your time zone when you travel.
 
 - `patch`, `minor` or `major` per product. A release takes the largest pending one. A major also needs `--major`.
 - `none` says the change touches a product and users won't notice. It passes the check and never causes a release.
-- The note is what users read in the changelog and the release notes.
+- The note is what users read in the changelog and the release notes. A release lists its notes by the product's bump, biggest first, then in the order the change files were added; the file name doesn't matter.
 
 `charlotte add notes-mobile:minor --note "Search remembers your last query."` writes one.
 

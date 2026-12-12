@@ -2,6 +2,7 @@ import { Schema } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import { Product } from '../../src/config';
 import {
+  orderNotes,
   prependSection,
   prereleaseSections,
   renderSection,
@@ -222,11 +223,11 @@ describe('changelog', () => {
     version: '1.2.0',
     date: '2026-12-09',
     changes: [
-      change('b.md', { t: 'minor' }, 'Second'),
       change('a.md', { t: 'minor' }, 'First\nmore'),
+      change('b.md', { t: 'minor' }, 'Second'),
     ],
   });
-  it('renders bullets in file-name order', () => {
+  it('renders bullets in the order given', () => {
     expect(section).toBe('## 1.2.0 (2026-12-09)\n\n- First\n  more\n- Second\n');
   });
   it('creates, then prepends', () => {
@@ -241,6 +242,35 @@ describe('changelog', () => {
     expect(both.indexOf('## 1.3.0')).toBeLessThan(both.indexOf('## 1.2.0'));
     expect(sectionFor(both, '1.2.0')).toBe('- First\n  more\n- Second');
     expect(sectionFor(both, '9.9.9')).toBeUndefined();
+  });
+  it('orders notes by bump, biggest first, then by when the file was added, then by name', () => {
+    const names = orderNotes({
+      product: 't',
+      changes: [
+        change('a-fix.md', { t: 'patch' }),
+        change('z-feature.md', { t: 'minor', other: 'major' }),
+        change('m-fix.md', { t: 'patch' }),
+        change('uncommitted.md', { t: 'patch' }),
+        change('b-fix.md', { t: 'patch' }),
+        change('break.md', { t: 'major' }),
+      ],
+      // m-fix was added first; a-fix and b-fix in the same commit.
+      added: new Map([
+        ['m-fix.md', 1],
+        ['a-fix.md', 2],
+        ['b-fix.md', 2],
+        ['z-feature.md', 3],
+        ['break.md', 4],
+      ]),
+    }).map((c) => c.name);
+    expect(names).toEqual([
+      'break.md',
+      'z-feature.md',
+      'm-fix.md',
+      'a-fix.md',
+      'b-fix.md',
+      'uncommitted.md',
+    ]);
   });
   it('keeps a release and its pre-releases apart, and gathers the pre-releases for its notes', () => {
     const log = [
