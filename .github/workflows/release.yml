@@ -45,6 +45,10 @@ jobs:
   release:
     name: Cut, publish to npm and deploy the docs
     runs-on: ubuntu-latest
+    # Who ran the release and its run, for the deploy records.
+    env:
+      CHARLOTTE_ACTOR: ${{ github.actor }}
+      CHARLOTTE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     permissions:
       # Push the release commit, its tag and the deploy records; the GitHub release
       contents: write

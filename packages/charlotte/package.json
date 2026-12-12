@@ -23,7 +23,8 @@
     "directory": "packages/charlotte"
   },
   "bin": {
-    "charlotte": "./dist/cli.js"
+    "charlotte": "./dist/cli.js",
+    "charlotte-github": "./dist/github-cli.js"
   },
   "files": [
     "dist",
@@ -38,6 +39,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./github": {
+      "types": "./dist/github.d.ts",
+      "default": "./dist/github.js"
     }
   },
   "scripts": {

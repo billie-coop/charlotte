@@ -6,7 +6,8 @@ import * as NodeServices from '@effect/platform-node/NodeServices';
 import { Effect, Layer } from 'effect';
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test';
 import { gitRepoLayer } from '../../src/adapters/git';
-import { githubForgeLayer, githubRepoUrl } from '../../src/adapters/github';
+import { commandDeployerLayer } from '../../src/adapters/commandDeployer';
+import { forgeLayer, remoteWebUrl } from '../../src/adapters/forge';
 import { dashSnapshot } from '../../src/ops/dash';
 
 const command = { adapter: 'command', command: ['true'] };
@@ -67,7 +68,8 @@ const snapshot = () =>
   Effect.runPromise(
     dashSnapshot({ remote: 'origin', branch: 'main' }).pipe(
       Effect.provide(
-        githubForgeLayer()
+        forgeLayer()
+          .pipe(Layer.provideMerge(commandDeployerLayer))
           .pipe(Layer.provideMerge(gitRepoLayer(dir)))
           .pipe(Layer.provideMerge(NodeServices.layer)),
       ),
@@ -204,7 +206,7 @@ describe('dashSnapshot', () => {
   });
 });
 
-describe('githubRepoUrl', () => {
+describe('remoteWebUrl', () => {
   it('reads every form of a remote URL', () => {
     for (const remote of [
       'git@github.com:owner/repo.git',
@@ -212,10 +214,13 @@ describe('githubRepoUrl', () => {
       'https://github.com/owner/repo.git',
       'https://github.com/owner/repo',
     ])
-      expect(githubRepoUrl(remote)).toBe('https://github.com/owner/repo');
-    expect(githubRepoUrl('https://git.example.com:8443/team/app.git')).toBe(
+      expect(remoteWebUrl(remote)).toBe('https://github.com/owner/repo');
+    expect(remoteWebUrl('https://git.example.com:8443/team/app.git')).toBe(
       'https://git.example.com/team/app',
     );
-    expect(githubRepoUrl('/local/path')).toBeUndefined();
+    expect(remoteWebUrl('git@gitlab.example.com:group/sub/app.git')).toBe(
+      'https://gitlab.example.com/group/sub/app',
+    );
+    expect(remoteWebUrl('/local/path')).toBeUndefined();
   });
 });

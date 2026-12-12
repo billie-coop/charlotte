@@ -195,11 +195,25 @@ export const Product = Schema.Struct({
 });
 export type Product = typeof Product.Type;
 
-export const ForgeConfig = Schema.Struct({ adapter: Schema.Literals(['github', 'none']) });
+/** What `"forge"` was; `check` and every command say what replaces it. */
+export const FORGE_REPLACED = [
+  '"forge" was replaced in charlotte 0.2.0:',
+  '- "forge": { "adapter": "github" } becomes "release": { "command": ["npx", "--no-install", "charlotte-github", "release"] }',
+  '- "forge": { "adapter": "none" } is left out',
+  'Commit links now come from the remote\'s URL (or "commitUrl"), and deploy records take the CI run from CHARLOTTE_ACTOR and CHARLOTTE_RUN_URL.',
+].join('\n');
 
 export const CharlotteConfig = Schema.Struct({
   products: Schema.Record(Schema.String, Product),
-  forge: Schema.optionalKey(ForgeConfig),
+  /**
+   * Publishes a release for `charlotte release`, with `CHARLOTTE_TAG`, `CHARLOTTE_VERSION`,
+   * `CHARLOTTE_PRERELEASE`, `CHARLOTTE_TITLE` and `CHARLOTTE_NOTES_FILE` set.
+   */
+  release: Schema.optionalKey(Schema.Struct({ command: Command })),
+  /** A commit's page, with `{commit}`; `<the remote's web URL>/commit/{commit}` when left out. */
+  commitUrl: Schema.optionalKey(NonEmpty),
+  /** Replaced by `release` and `commitUrl`; refused with what to write instead. */
+  forge: Schema.optionalKey(Schema.Unknown),
   /**
    * The IANA time zone that dates release sections (`America/Vancouver`). The
    * machine's own when left out, which is UTC on a CI runner.
