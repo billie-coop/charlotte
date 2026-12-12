@@ -235,6 +235,15 @@ In [12-factor](https://12factor.net/build-release-run) terms a _release_ is a de
 | `identity`              | `tag` (the default): production deploys only the product's newest release tag. `commit`: only the newest commit on main, for a deploy of data that changes between releases; no rollback.                                                                                                                                                                                                                                               |
 | `dependsOn`             | Production deploys that must be live first: another `product`'s, or with only `target`, another target of this product. `atLeast`: that version or newer, in SemVer's order (`1.0.0-rc.3` is older than `1.0.0`). `match`: a template, as for [derived fields](#derived-fields); the live version must render the same as the one being deployed, so `{major}.{minor}` asks for the same minor. charlotte checks; it sequences nothing. |
 
+### A docs site
+
+A package's docs site can be set up two ways:
+
+- **A deploy target of the package** (`"docs"` next to `"npm"`). The site deploys with each release, from the release tag, so the docs always match the version users install. A docs-only fix on main waits for the next release.
+- **A product of its own**, with its own `paths`, tags and changelog, and `"changeFiles": "optional"` so a site change needs no change file. The site releases and deploys on its own, so a docs fix ships without a package release. A `dependsOn` on the package's target keeps it from going live ahead of the package.
+
+`"identity": "commit"` would deploy main's tip instead. For API docs, that publishes docs for code that isn't released yet.
+
 ### The rules
 
 - **Staging** deploys any commit, identified by its commit, and points the target's staging ref at it ([What's on staging](#whats-on-staging)).
