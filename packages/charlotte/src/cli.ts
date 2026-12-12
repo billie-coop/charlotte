@@ -286,7 +286,7 @@ const describeDeploy = (o: DeployOutcome): string => {
   const lines = [
     heading,
     '',
-    `Command: \`${o.command.join(' ')}\`${o.recordOnly ? ' (not run: record only)' : ''}`,
+    `Command: \`${o.runsOnDryRun ? 'CHARLOTTE_DRY_RUN=1 ' : ''}${o.command.join(' ')}\`${o.recordOnly ? ' (not run: record only)' : ''}`,
   ];
   if (o.ref)
     lines.push(

@@ -2,6 +2,7 @@ import { DateTime, Schema } from 'effect';
 import { describe, expect, it } from 'vite-plus/test';
 import { Product } from '../../src/config';
 import {
+  DIVIDER_NOTE,
   isTimeZone,
   orderNotes,
   prependSection,
@@ -244,6 +245,70 @@ describe('changelog', () => {
     expect(both.indexOf('## 1.3.0')).toBeLessThan(both.indexOf('## 1.2.0'));
     expect(sectionFor(both, '1.2.0')).toBe('- First\n  more\n- Second');
     expect(sectionFor(both, '9.9.9')).toBeUndefined();
+  });
+  it('adopts a changelog it did not write: its sections above a divider, the rest left as it was', () => {
+    const before = [
+      '# Changelog',
+      '',
+      'All notable changes to this project are documented here.',
+      '',
+      '## [Unreleased]',
+      '',
+      '- Pending work.',
+      '',
+      '## [0.1.1] - 2026-11-03',
+      '',
+      '- An old fix.',
+      '',
+    ].join('\n');
+    const section = (version: string, note: string) =>
+      renderSection({
+        version,
+        date: '2026-12-12',
+        changes: [change('a.md', { t: 'patch' }, note)],
+      });
+    const adopted = prependSection({
+      existing: before,
+      title: 'x',
+      section: section('0.2.0', 'First from charlotte.'),
+    });
+    expect(adopted).toBe(
+      [
+        '# Changelog',
+        '',
+        '## 0.2.0 (2026-12-12)',
+        '',
+        '- First from charlotte.',
+        '',
+        '---',
+        '',
+        `_${DIVIDER_NOTE}_`,
+        '',
+        before.slice('# Changelog\n\n'.length),
+      ].join('\n'),
+    );
+    const next = prependSection({
+      existing: adopted,
+      title: 'x',
+      section: section('0.2.1', 'Second.'),
+    });
+    expect(next.indexOf('## 0.2.1')).toBeLessThan(next.indexOf('## 0.2.0'));
+    expect(next.split(DIVIDER_NOTE)).toHaveLength(2);
+    expect(next.endsWith(before.slice('# Changelog\n\n'.length))).toBe(true);
+    // Only charlotte's part is read: the last section stops at the divider, and old headings aren't found.
+    expect(sectionFor(next, '0.2.0')).toBe('- First from charlotte.');
+    expect(sectionFor(`${next}\n## 0.1.0\n\n- Older.\n`, '0.1.0')).toBeUndefined();
+  });
+  it('finds the divider after a formatter rewrote its rule and emphasis', () => {
+    const formatted = `# C\n\n## 0.2.0 (2026-12-12)\n\n- One.\n\n***\n\n*${DIVIDER_NOTE}*\n\n## 0.1.0\n`;
+    expect(sectionFor(formatted, '0.2.0')).toBe('- One.');
+    const next = prependSection({
+      existing: formatted,
+      title: 'x',
+      section: '## 0.3.0 (2026-12-13)\n\n- Two.\n',
+    });
+    expect(next.indexOf('## 0.3.0')).toBeLessThan(next.indexOf('## 0.2.0'));
+    expect(next.split(DIVIDER_NOTE)).toHaveLength(2);
   });
   it('orders notes by bump, biggest first, then by when the file was added, then by name', () => {
     const names = orderNotes({

@@ -109,6 +109,12 @@ export type BumpCondition = typeof BumpCondition.Type;
 const CommandDeploy = Schema.Struct({
   adapter: Schema.Literal('command'),
   command: Command,
+  /**
+   * `command`: the command honours `CHARLOTTE_DRY_RUN=1` (as `npm publish
+   * --dry-run` would), so `deploy --dry-run` runs it with that set and records
+   * nothing. Left out: a dry run only shows the checks and runs nothing.
+   */
+  dryRun: Schema.optionalKey(Schema.Literal('command')),
 });
 
 const ProductionDeploy = Schema.Struct({

@@ -60,6 +60,8 @@ export interface DeployPlan {
   readonly dryRun: boolean;
   /** Production: the command is skipped and the deploy only recorded (`--record-only`). */
   readonly recordOnly?: boolean;
+  /** A dry run of a step with `"dryRun": "command"`: the command runs with `CHARLOTTE_DRY_RUN=1`. */
+  readonly runsOnDryRun?: boolean;
   /** Production only: every rule checked, in order. Staging checks nothing. */
   readonly checks: readonly DeployCheck[];
   /** Production at a release tag. */
@@ -195,7 +197,15 @@ export const deploy = Effect.fn('Charlotte.deploy')(function* (options: {
     CHARLOTTE_TARGET: resolved.name,
     CHARLOTTE_ENVIRONMENT: options.environment,
     CHARLOTTE_COMMIT: commit,
+    // Empty on a real deploy, so a value inherited from the caller can't turn it into a dry run that gets recorded.
+    CHARLOTTE_DRY_RUN: options.dryRun ? '1' : '',
   };
+  /** A dry run: the command runs only when the step says it honours CHARLOTTE_DRY_RUN; nothing is recorded. */
+  const dryRun = Effect.fnUntraced(function* (plan: DeployPlan, runEnv: Record<string, string>) {
+    if (!plan.runsOnDryRun) return done(plan);
+    const durationMs = yield* runCommand(plan.command, runEnv);
+    return done({ ...plan, durationMs });
+  });
 
   if (options.environment === 'staging') {
     if (options.recordOnly)
@@ -219,9 +229,10 @@ export const deploy = Effect.fn('Charlotte.deploy')(function* (options: {
       checks: [],
       ref,
       ...(previous === undefined ? {} : { previous }),
+      ...(options.dryRun && step.dryRun === 'command' ? { runsOnDryRun: true } : {}),
     } satisfies DeployPlan;
     yield* tell({ _tag: 'Planned', plan });
-    if (options.dryRun) return done(plan);
+    if (options.dryRun) return yield* dryRun(plan, env);
     const durationMs = yield* runCommand(plan.command, env);
     const outcome = { ...plan, durationMs } satisfies DeployOutcome;
     if (options.recordOut !== undefined) {
@@ -299,23 +310,27 @@ export const deploy = Effect.fn('Charlotte.deploy')(function* (options: {
     ...checked,
     ...(decision.tag && decision.version ? { tag: decision.tag, version: decision.version } : {}),
     record,
+    ...(options.dryRun && step.dryRun === 'command' && !options.recordOnly
+      ? { runsOnDryRun: true }
+      : {}),
   } satisfies DeployPlan;
   yield* tell({ _tag: 'Planned', plan });
-  if (options.dryRun) return done(plan);
+  const productionEnv = {
+    ...env,
+    ...(decision.tag && decision.version
+      ? {
+          CHARLOTTE_TAG: decision.tag,
+          CHARLOTTE_VERSION: decision.version,
+          CHARLOTTE_PRERELEASE: parseVersion(decision.version)?.prerelease.join('.') ?? '',
+        }
+      : {}),
+    CHARLOTTE_ROLLBACK: String(options.rollback),
+  };
+  if (options.dryRun) return yield* dryRun(plan, productionEnv);
 
   const durationMs = options.recordOnly
     ? undefined
-    : yield* runCommand(plan.command, {
-        ...env,
-        ...(decision.tag && decision.version
-          ? {
-              CHARLOTTE_TAG: decision.tag,
-              CHARLOTTE_VERSION: decision.version,
-              CHARLOTTE_PRERELEASE: parseVersion(decision.version)?.prerelease.join('.') ?? '',
-            }
-          : {}),
-        CHARLOTTE_ROLLBACK: String(options.rollback),
-      });
+    : yield* runCommand(plan.command, productionEnv);
   const outcome = {
     ...plan,
     ...(durationMs === undefined ? {} : { durationMs }),
