@@ -132,6 +132,7 @@ const run = (options: {
   target?: string;
   rollback?: boolean;
   dryRun?: boolean;
+  recordOnly?: boolean;
   recordOut?: string;
   context?: DeployContext;
 }) =>
@@ -142,6 +143,7 @@ const run = (options: {
       target: options.target,
       rollback: options.rollback ?? false,
       dryRun: options.dryRun ?? false,
+      recordOnly: options.recordOnly,
       remote: 'origin',
       branch: 'main',
       recordOut: options.recordOut,
@@ -352,6 +354,53 @@ describe('production', () => {
     expect(JSON.parse(remoteFile('.charlotte/deploys/db.json') ?? '{}')).toMatchObject({
       targets: { migrations: { production: { version: '1.1.0-rc.2', tag: 'db-v1.1.0-rc.2' } } },
     });
+  });
+
+  it('records a release that is already live without running the command, from anywhere', async () => {
+    // Adopting in dependency order: db first, since site needs db 1.1.0 live.
+    release('db', '1.1.0');
+    expect(
+      Exit.isSuccess(
+        await run({ product: 'db', environment: 'production', recordOnly: true, context: laptop }),
+      ),
+    ).toBe(true);
+    git('checkout', '-q', 'site-v2.0.0');
+    // site deploys only from CI; recording what's live runs nothing, so a laptop may do it.
+    const exit = await run({
+      product: 'site',
+      environment: 'production',
+      recordOnly: true,
+      context: laptop,
+    });
+    expect(Exit.isSuccess(exit)).toBe(true);
+    expect(deployed()).toEqual([]);
+    expect(JSON.parse(remoteFile('.charlotte/deploys/site.json') ?? '{}')).toMatchObject({
+      targets: { site: { production: { version: '2.0.0', tag: 'site-v2.0.0', recordOnly: true } } },
+    });
+    expect(gitIn(remote, 'log', '-1', '--format=%s', 'main')).toBe(
+      'deploy: site 2.0.0 to production (site, record only)',
+    );
+    // The usual checks still apply: an untagged commit is refused.
+    git('checkout', '-q', 'main');
+    git('fetch', '-q', 'origin');
+    git('merge', '-q', '--ff-only', 'origin/main');
+    write('apps/site/x.txt', 'x\n');
+    commitAll('untagged');
+    git('push', '-q', 'origin', 'main');
+    const refused = await run({
+      product: 'site',
+      environment: 'production',
+      recordOnly: true,
+      context: laptop,
+    });
+    expect(refusal(refused)).toContain('only from a release tag');
+    const staging = await run({
+      product: 'site',
+      environment: 'staging',
+      recordOnly: true,
+      context: laptop,
+    });
+    expect(refusal(staging)).toContain('--record-only is for production');
   });
 
   it("writes a new record with the indent of the product's version file", async () => {
@@ -695,6 +744,15 @@ describe('what it tells as it goes', () => {
     ]);
     expect(remoteFile('.charlotte/deploys/db.json')).toBeUndefined();
     expect(remoteRef('refs/deploys/staging/db/migrations')).toBeUndefined();
+    // A record-only dry run runs nothing, even for a step that honours CHARLOTTE_DRY_RUN.
+    await run({
+      product: 'db',
+      environment: 'production',
+      dryRun: true,
+      recordOnly: true,
+      context: laptop,
+    });
+    expect(deployed()).toHaveLength(2);
   });
 
   it('a real deploy clears a CHARLOTTE_DRY_RUN it inherits', async () => {

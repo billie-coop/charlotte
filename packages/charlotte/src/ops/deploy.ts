@@ -58,6 +58,8 @@ export interface DeployPlan {
   readonly branch: string | undefined;
   readonly command: readonly string[];
   readonly dryRun: boolean;
+  /** Production: the command is skipped and the deploy only recorded (`--record-only`). */
+  readonly recordOnly?: boolean;
   /** A dry run of a step with `"dryRun": "command"`: the command runs with `CHARLOTTE_DRY_RUN=1`. */
   readonly runsOnDryRun?: boolean;
   /** Production only: every rule checked, in order. Staging checks nothing. */
@@ -137,6 +139,8 @@ export const deploy = Effect.fn('Charlotte.deploy')(function* (options: {
   readonly target?: string | undefined;
   readonly rollback: boolean;
   readonly dryRun: boolean;
+  /** Production: check and record what's already live, without running the command. */
+  readonly recordOnly?: boolean | undefined;
   /** Added to the end of the deploy command. */
   readonly extraArgs?: readonly string[] | undefined;
   readonly remote: string;
@@ -204,6 +208,8 @@ export const deploy = Effect.fn('Charlotte.deploy')(function* (options: {
   });
 
   if (options.environment === 'staging') {
+    if (options.recordOnly)
+      return yield* new DeployRefused({ reasons: ['--record-only is for production'] });
     const step = resolved.target.staging;
     if (!step)
       return yield* new DeployRefused({
@@ -274,6 +280,7 @@ export const deploy = Effect.fn('Charlotte.deploy')(function* (options: {
     productTags: yield* repo.tagsWithPrefix(tagPrefix),
     inCi: options.context.inCi,
     rollback: options.rollback,
+    recordOnly: options.recordOnly ?? false,
     dependencies,
   });
   const path = deployRecordPath(options.product);
@@ -283,6 +290,7 @@ export const deploy = Effect.fn('Charlotte.deploy')(function* (options: {
     checks: decision.checks,
     recordPath: path,
     recordBranch: options.branch,
+    ...(options.recordOnly ? { recordOnly: true } : {}),
   } satisfies DeployPlan;
   if (decision._tag === 'Refused') {
     yield* tell({ _tag: 'Planned', plan: checked });
@@ -296,12 +304,15 @@ export const deploy = Effect.fn('Charlotte.deploy')(function* (options: {
     by: options.context.actor ?? (yield* repo.userName),
     ...(options.context.runUrl ? { run: options.context.runUrl } : {}),
     rollback: options.rollback,
+    ...(options.recordOnly ? { recordOnly: true as const } : {}),
   };
   const plan = {
     ...checked,
     ...(decision.tag && decision.version ? { tag: decision.tag, version: decision.version } : {}),
     record,
-    ...(options.dryRun && step.dryRun === 'command' ? { runsOnDryRun: true } : {}),
+    ...(options.dryRun && step.dryRun === 'command' && !options.recordOnly
+      ? { runsOnDryRun: true }
+      : {}),
   } satisfies DeployPlan;
   yield* tell({ _tag: 'Planned', plan });
   const productionEnv = {
@@ -317,14 +328,19 @@ export const deploy = Effect.fn('Charlotte.deploy')(function* (options: {
   };
   if (options.dryRun) return yield* dryRun(plan, productionEnv);
 
-  const durationMs = yield* runCommand(plan.command, productionEnv);
-  const outcome = { ...plan, durationMs } satisfies DeployOutcome;
+  const durationMs = options.recordOnly
+    ? undefined
+    : yield* runCommand(plan.command, productionEnv);
+  const outcome = {
+    ...plan,
+    ...(durationMs === undefined ? {} : { durationMs }),
+  } satisfies DeployOutcome;
 
   const contents = formatDeployFile(
     withRecord({ file: own.file, product: options.product, target: resolved.name, record }),
     yield* recordIndent(main, own.text, product),
   );
-  const message = `deploy: ${options.product} ${decision.version ?? commit.slice(0, 12)} to production (${resolved.name}${options.rollback ? ', rollback' : ''})`;
+  const message = `deploy: ${options.product} ${decision.version ?? commit.slice(0, 12)} to production (${resolved.name}${options.rollback ? ', rollback' : ''}${options.recordOnly ? ', record only' : ''})`;
 
   if (options.recordOut !== undefined) {
     const pending: PendingRecord = { path, before: own.blob, contents, message };

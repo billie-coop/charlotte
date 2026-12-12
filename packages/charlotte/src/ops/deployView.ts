@@ -47,7 +47,10 @@ const table = (rows: readonly Row[], color: boolean) => {
 
 /** Before the command: what is deployed where, from which commit, and each check with its result. */
 export const renderPlan = (plan: DeployPlan, color: boolean): string => {
-  const heading = `${EMOJI.deploy} ${paint('charlotte deploy', 'bold', color)}${plan.dryRun ? ' (dry run)' : ''}  ${paint(what(plan), 'bold', color)} → ${plan.environment}, target ${plan.target}`;
+  const mode = [plan.dryRun ? 'dry run' : '', plan.recordOnly ? 'record only' : '']
+    .filter((m) => m !== '')
+    .join(', ');
+  const heading = `${EMOJI.deploy} ${paint('charlotte deploy', 'bold', color)}${mode ? ` (${mode})` : ''}  ${paint(what(plan), 'bold', color)} → ${plan.environment}, target ${plan.target}`;
   const commit: Row = {
     mark: EMOJI.commit,
     label: 'commit',
@@ -72,13 +75,20 @@ export const renderPlan = (plan: DeployPlan, color: boolean): string => {
   const would: Row[] =
     plan.dryRun && plan.checks.every((c) => c.ok)
       ? [
-          plan.runsOnDryRun
+          plan.recordOnly
             ? {
-                mark: EMOJI.start,
-                label: 'runs',
-                value: `CHARLOTTE_DRY_RUN=1 ${commandText(plan.command)}`,
+                mark: EMOJI.skipped,
+                label: 'skips',
+                value: commandText(plan.command),
+                style: 'dim',
               }
-            : { mark: EMOJI.start, label: 'would run', value: commandText(plan.command) },
+            : plan.runsOnDryRun
+              ? {
+                  mark: EMOJI.start,
+                  label: 'runs',
+                  value: `CHARLOTTE_DRY_RUN=1 ${commandText(plan.command)}`,
+                }
+              : { mark: EMOJI.start, label: 'would run', value: commandText(plan.command) },
           ...(plan.ref
             ? [{ mark: EMOJI.ref, label: 'would move', value: `${plan.ref}  ${movement(plan)}` }]
             : []),
@@ -92,7 +102,16 @@ export const renderPlan = (plan: DeployPlan, color: boolean): string => {
               ]
             : []),
         ]
-      : [];
+      : plan.recordOnly && plan.checks.every((c) => c.ok)
+        ? [
+            {
+              mark: EMOJI.skipped,
+              label: 'skips',
+              value: `${commandText(plan.command)}: record only`,
+              style: 'dim',
+            },
+          ]
+        : [];
   return [heading, ...table([commit, ...checks, ...would], color)].join('\n');
 };
 
@@ -152,7 +171,7 @@ export const renderOutcome = (options: {
   const link = (label: string, url: string | undefined) =>
     url ? [`  ${EMOJI.link} ${paint(`${label} ${url}`, 'dim', color)}`] : [];
   return [
-    `${EMOJI.passed} ${paint('charlotte deployed', 'green', color)}  ${paint(what(o), 'bold', color)} → ${o.environment}`,
+    `${EMOJI.passed} ${paint(o.recordOnly ? 'charlotte recorded' : 'charlotte deployed', 'green', color)}  ${paint(what(o), 'bold', color)} → ${o.environment}`,
     `  ${o.ref ? EMOJI.ref : EMOJI.record} ${kept()}`,
     ...link('commit', links.commit),
     ...link('record', links.record),

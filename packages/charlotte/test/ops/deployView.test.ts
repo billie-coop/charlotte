@@ -177,6 +177,29 @@ describe('renderOutcome', () => {
     );
   });
 
+  it('record only: says what it skipped, and that it recorded rather than deployed', () => {
+    const plan: DeployPlan = {
+      ...production,
+      recordOnly: true,
+      checks: [{ name: 'from', ok: true, detail: 'record only: nothing runs' }],
+    };
+    expect(renderPlan(plan, false)).toBe(
+      [
+        '🚀 charlotte deploy (record only)  site 2.0.0 → production, target site',
+        '  📌 commit  aaaaaaaaaaaa detached, site-v2.0.0',
+        '  ✅ from    record only: nothing runs',
+        '  ⏭️ skips   yarn deploy:production: record only',
+      ].join('\n'),
+    );
+    expect(
+      renderOutcome({
+        outcome: { ...plan, recorded: 'pushed', recordCommit: C },
+        links: {},
+        color: false,
+      }).split('\n')[0],
+    ).toBe('✅ charlotte recorded  site 2.0.0 → production');
+  });
+
   it('a dry run ran and recorded nothing', () => {
     expect(renderOutcome({ outcome: { ...staging, dryRun: true }, links: {}, color: false })).toBe(
       '⏭️ dry run: nothing was run or recorded',
