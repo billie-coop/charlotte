@@ -24,6 +24,7 @@
     "test": "vp test",
     "build": "bun run --filter '*' build",
     "verify": "vp check && tsc -b && vp test && bun run build",
+    "charlotte": "bun packages/charlotte/src/cli.ts",
     "pack:dry-run": "cd packages/charlotte && bun pm pack --dry-run",
     "clean": "rm -rf .tsc-out packages/*/dist apps/*/dist"
   },

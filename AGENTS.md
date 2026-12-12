@@ -7,6 +7,7 @@ Versions, tags and changelogs per product in a monorepo, from change files, and 
 - `packages/charlotte`: the published package. Source in `src/`, tests in `test/`, the CLI in `src/cli.ts`. The core (`src/core`) does no IO; everything outside goes through the ports in `src/ports`, with adapters in `src/adapters`.
 - `packages/charlotte/README.md` is the docs: the npm README and, a page per h2, the docs site. Change the docs there.
 - `apps/website`: the docs site (Vite, React, Tailwind), deployed to GitHub Pages by `docs.yml`. Its overview (`src/components/Overview.tsx`) is written by hand.
+- `.charlotte/`: charlotte's own release config, change files and deploy records. charlotte releases itself.
 
 ## Commands
 
@@ -31,4 +32,12 @@ Try the CLI on any repository with a `.charlotte/config.json`: `node packages/ch
 - `bunfig.toml` pins exact versions and only installs releases at least 14 days old. Effect (pinned at 4.1.6, like every Billie Co-op repo) is excepted, with the undici and ws versions it needs.
 - No secrets or real credentials in fixtures; use `example.com`.
 - The repo will be public: commits and PRs carry no internal names or links.
-- Releases run from `.github/workflows/release.yml` by hand.
+
+## Releasing
+
+charlotte releases itself, run from this repo's source (`bun run charlotte`). This repo sets the pattern for the other Billie Co-op open-source repos: once charlotte is on npm they adopt it in place of the shared release workflow in [oss](https://github.com/billie-coop/oss).
+
+- A pull request that changes `packages/charlotte` adds a change file: `bun run charlotte add charlotte:patch --note "…"` (`minor`, `major`, or `none` for a change users won't notice). The note is what users read in the changelog. CI's Change files check fails without one.
+- No version-bump pull request: run the Release workflow (`release.yml`) by hand from `main`, once as a dry run (the default), then with dry run unticked. It runs `verify`, then `charlotte version` (package version, `CHANGELOG.md`, change files used up), `charlotte commit` and `charlotte push` (the release commit and its `v<version>` tag on main), `charlotte release` (the GitHub release), and deploys the release to its two targets.
+- Targets, in `.charlotte/config.json`: `npm` (`.github/scripts/publish-npm.sh`: packs, tries the tarball, publishes with trusted publishing and provenance; pre-releases to `next`) and `docs` (`.github/scripts/deploy-docs.sh`: runs `docs.yml` at the tag and waits). The docs deploy with each release, so they match what's on npm. charlotte records each deploy in `.charlotte/deploys/charlotte.json` on main; deploy only through `charlotte deploy`, or the record goes stale.
+- `bun run charlotte status` shows the version, the next release and the pending change files.
