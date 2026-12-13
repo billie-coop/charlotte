@@ -15,7 +15,7 @@ import { processCommandsLayer } from './adapters/commands';
 import { serveDash } from './adapters/dashServer';
 import { gitRepoLayer } from './adapters/git';
 import { forgeLayer } from './adapters/forge';
-import type { ChangeKind } from './core/changes';
+import { type ChangeKind, type DeployAfter, parseTargetRef } from './core/changes';
 import { ENVIRONMENTS, isEnvironment } from './core/deploy';
 import { BUMPS } from './core/semver';
 import type { CharlotteError, DeployFailed, DeployRefused } from './errors';
@@ -161,11 +161,13 @@ const checkCommand = Command.make(
         const notes = result.notCounted.map(
           (n) => `Not counted for ${n.product}: ${n.file} (only ${n.keys.join(', ')} changed)`,
         );
+        const order = result.order.map((line) => `Deploy order: ${line}`);
         return Effect.andThen(
-          Console.log([text, ...notes, ...warnings].join('\n')),
-          appendSummary(summary, [`### ${text}`, ...notes, ...warnings].join('\n\n')).pipe(
-            Effect.orDie,
-          ),
+          Console.log([text, ...order, ...notes, ...warnings].join('\n')),
+          appendSummary(
+            summary,
+            [`### ${text}`, ...order, ...notes, ...warnings].join('\n\n'),
+          ).pipe(Effect.orDie),
         );
       }),
       reported(summary),
@@ -191,8 +193,14 @@ const addCommand = Command.make(
       Flag.withDefault(''),
     ),
     name: Flag.String('name').pipe(Flag.withDescription('File name, without .md'), Flag.optional),
+    after: Flag.String('after').pipe(
+      Flag.withDescription(
+        'Deploy order: "viewer" (every product the file bumps waits for it) or "api/functions after viewer/site". Repeatable',
+      ),
+      Flag.atLeast(0),
+    ),
   },
-  ({ entries, note, name }) =>
+  ({ entries, note, name, after }) =>
     Effect.gen(function* () {
       const products = new Map<string, ChangeKind>();
       for (const entry of entries) {
@@ -203,7 +211,28 @@ const addCommand = Command.make(
           });
         products.set(id, kind);
       }
-      const path = yield* add({ products, note, name: Option.getOrUndefined(name) });
+      const order: DeployAfter[] = [];
+      for (const text of after) {
+        const [waitsText, needsText] = text.includes(' after ')
+          ? text.split(' after ').map((t) => t.trim())
+          : [undefined, text];
+        const needs = parseTargetRef(needsText ?? '');
+        const waiting =
+          waitsText === undefined
+            ? [...products].flatMap(([product, kind]) => (kind === 'none' ? [] : [{ product }]))
+            : [parseTargetRef(waitsText)];
+        if (!needs || waiting.some((w) => w === undefined))
+          return yield* new ConfigError({
+            message: `--after "${text}": expected product or product/target, or "<waiting> after <needed>"`,
+          });
+        for (const waits of waiting) if (waits) order.push({ waits, needs });
+      }
+      const path = yield* add({
+        products,
+        note,
+        name: Option.getOrUndefined(name),
+        after: order,
+      });
       yield* Console.log(`Wrote ${path}`);
     }).pipe(reported(Option.none())),
 ).pipe(Command.withDescription('Write a change file'));
@@ -243,10 +272,13 @@ const versionCommand = Command.make(
           ? `\n\nWould run \`${plan.generate.join(' ')}\` and add the files it changes.`
           : `\n\nRan \`${plan.generate.join(' ')}\`; the files it changed are listed.`
         : '';
-      yield* Console.log(`${heading}\n\n${plan.notes}\n\nFiles:\n${files}${generate}`);
+      const requires = plan.requires?.length
+        ? `\n\nDeploy order:\n${plan.requires.map((r) => `- ${r}`).join('\n')}`
+        : '';
+      yield* Console.log(`${heading}\n\n${plan.notes}${requires}\n\nFiles:\n${files}${generate}`);
       yield* appendSummary(
         summary,
-        `### ${heading}\n\n${plan.notes}\n\n<details><summary>Files</summary>\n\n${files}${generate}\n</details>`,
+        `### ${heading}\n\n${plan.notes}${requires}\n\n<details><summary>Files</summary>\n\n${files}${generate}\n</details>`,
       ).pipe(Effect.orDie);
     }).pipe(reported(summary)),
 ).pipe(
