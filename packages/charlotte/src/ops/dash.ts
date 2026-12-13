@@ -4,12 +4,26 @@
  * is cheap enough to rebuild on every file change.
  */
 import { Effect, Schema } from 'effect';
-import { CHANGES_DIR, deployRecordPath, nameOf, type Product, STAGING_REFS } from '../config';
+import {
+  CHANGES_DIR,
+  deployRecordPath,
+  nameOf,
+  type Product,
+  requiresPath,
+  STAGING_REFS,
+} from '../config';
 import type { ChangeFile, ChangeKind } from '../core/changes';
 import { type Need, productLinks, type SharedPaths } from '../core/dependencies';
 import { DeployFile, type DeployRecord } from '../core/deploy';
 import { decideRelease } from '../core/policy';
-import { BUMPS } from '../core/semver';
+import {
+  describeNeed,
+  meetsNeed,
+  type Requirement,
+  RequiresFile,
+  requirementsFor,
+} from '../core/requires';
+import { BUMPS, parseVersion } from '../core/semver';
 import { FileError } from '../errors';
 import { Forge } from '../ports/Forge';
 import { Repo } from '../ports/Repo';
@@ -41,6 +55,11 @@ export interface DashTarget {
   readonly dependsOn: readonly string[];
   /** The last production deploy, from `.charlotte/deploys/<product>.json`. */
   readonly live?: DeployRecord;
+  /**
+   * What a deploy of the product's newest release here still waits for: its
+   * recorded requirements (`.charlotte/requires`) not yet met in production.
+   */
+  readonly waits?: readonly string[];
 }
 
 export interface DashProduct {
@@ -80,6 +99,17 @@ const readDeployRecords = Effect.fnUntraced(function* (id: string) {
   return yield* decodeDeployFile(text).pipe(
     Effect.mapError((e) => new FileError({ path, message: e.message })),
   );
+});
+
+const decodeRequiresFile = Schema.decodeUnknownEffect(Schema.fromJsonString(RequiresFile));
+
+const readRequires = Effect.fnUntraced(function* (id: string) {
+  const path = requiresPath(id);
+  const text = yield* readFileIfExists(path);
+  if (text === undefined) return [];
+  return (yield* decodeRequiresFile(text).pipe(
+    Effect.mapError((e) => new FileError({ path, message: e.message })),
+  )).requires;
 });
 
 /** Bump conditions are never run here, so a release below one's bump is only a maybe. */
@@ -123,12 +153,24 @@ const nextRelease = (options: {
 
 const targetsOf = (options: {
   readonly product: Product;
+  readonly version: string | undefined;
   readonly records: DeployFile | undefined;
   readonly staging: readonly TargetStaging[];
+  readonly requires: readonly Requirement[];
+  /** Another product's live record on a target. */
+  readonly liveOf: (product: string, target: string) => DeployRecord | undefined;
 }): DashTarget[] =>
   Object.entries(options.product.deploy ?? {}).map(([name, target]) => {
     const live = options.records?.targets[name]?.production;
     const staging = options.staging.find((s) => s.target === name)?.staging;
+    const newest = options.version === undefined ? undefined : parseVersion(options.version);
+    const waits = target.production
+      ? requirementsFor(options.requires, name, newest)
+          .filter(
+            (r) => !meetsNeed(r.needs, options.liveOf(r.needs.product, r.needs.target)?.version),
+          )
+          .map((r) => `${describeNeed(r.needs)} (${r.change})`)
+      : [];
     return {
       name,
       ...(staging ? { staging } : {}),
@@ -139,6 +181,7 @@ const targetsOf = (options: {
           `${[d.product, d.target].filter(Boolean).join(' ')}${d.atLeast ? ` ≥ ${d.atLeast}` : ''}`,
       ),
       ...(live ? { live } : {}),
+      ...(waits.length > 0 ? { waits } : {}),
     };
   });
 
@@ -182,6 +225,14 @@ export const dashSnapshot = Effect.fn('Charlotte.dashSnapshot')(function* (optio
   const origins = yield* changeOrigins({ names: changes.map((c) => c.name), main });
   const links = productLinks(config.products);
   const products: DashProduct[] = [];
+  // Every product's records first: a requirement waits on another product's.
+  const allRecords = new Map<string, DeployFile>();
+  for (const id of Object.keys(config.products)) {
+    const file = yield* readDeployRecords(id).pipe(Effect.orElseSucceed(() => undefined));
+    if (file) allRecords.set(id, file);
+  }
+  const liveOf = (product: string, target: string) =>
+    allRecords.get(product)?.targets[target]?.production;
   for (const [id, product] of Object.entries(config.products)) {
     const problems: string[] = [];
     const version = yield* readCurrentVersion(id, product).pipe(
@@ -198,7 +249,17 @@ export const dashSnapshot = Effect.fn('Charlotte.dashSnapshot')(function* (optio
       remote: options.remote,
       branch: options.branch,
     });
-    const targets = targetsOf({ product, records: records ?? undefined, staging });
+    const requires = yield* readRequires(id).pipe(
+      Effect.catch((e) => Effect.sync(() => (problems.push(describe(e)), []))),
+    );
+    const targets = targetsOf({
+      product,
+      version,
+      records: records ?? undefined,
+      staging,
+      requires,
+      liveOf,
+    });
     const next: NextRelease =
       version === undefined ? { _tag: 'Nothing' } : nextRelease({ id, product, version, changes });
     products.push({

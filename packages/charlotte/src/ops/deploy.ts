@@ -8,17 +8,28 @@
  * same two ways.
  */
 import { Clock, Effect, Schema } from 'effect';
-import { deployRecordPath, nameOf, type Product, stagingRef, tagPrefixOf } from '../config';
+import {
+  type CharlotteConfig,
+  deployRecordPath,
+  nameOf,
+  type Product,
+  requiresPath,
+  stagingRef,
+  tagPrefixOf,
+} from '../config';
 import {
   type DeployCheck,
   DeployFile,
   type DeployRecord,
+  type Dependent,
   type Environment,
   formatDeployFile,
   productionDecision,
+  type RequirementFacts,
   resolveTarget,
   withRecord,
 } from '../core/deploy';
+import { RequiresFile } from '../core/requires';
 import { parseVersion } from '../core/semver';
 import { DeployRefused, FileError, RepoError } from '../errors';
 import { jsonIndentOf } from '../formats/formats';
@@ -107,6 +118,70 @@ const readDeployFile = Effect.fnUntraced(function* (commit: string, id: string) 
     Effect.mapError((e) => new FileError({ path, message: e.message })),
   );
   return { blob: found.blob, file, text: found.text };
+});
+
+const decodeRequiresFile = Schema.decodeUnknownEffect(Schema.fromJsonString(RequiresFile));
+
+/** `.charlotte/requires/<product>.json` at a commit; `undefined` when there's none. */
+export const readRequiresFile = Effect.fnUntraced(function* (commit: string, id: string) {
+  const path = requiresPath(id);
+  const found = yield* (yield* Repo).fileAt({ commit, path });
+  if (!found) return undefined;
+  return yield* decodeRequiresFile(found.text).pipe(
+    Effect.mapError((e) => new FileError({ path, message: e.message })),
+  );
+});
+
+/**
+ * What's live and needs this product's target, for a rollback: every
+ * product's recorded requirements on it, and every config `dependsOn` on it
+ * with a version (`atLeast`, `match`), each with what's live where it waits.
+ */
+const dependentsOf = Effect.fnUntraced(function* (options: {
+  readonly config: CharlotteConfig;
+  readonly main: string;
+  readonly product: string;
+  readonly target: string;
+}) {
+  const out: Dependent[] = [];
+  for (const [id, product] of Object.entries(options.config.products)) {
+    const records = (yield* readDeployFile(options.main, id)).file;
+    const requires = yield* readRequiresFile(options.main, id);
+    for (const requirement of requires?.requires ?? []) {
+      const { needs } = requirement;
+      if (needs.product !== options.product || needs.target !== options.target) continue;
+      const waiting =
+        requirement.target === undefined ? Object.keys(product.deploy ?? {}) : [requirement.target];
+      out.push({
+        _tag: 'Requirement',
+        product: id,
+        requirement,
+        live: waiting.flatMap((target) => {
+          const record = records?.targets[target]?.production;
+          return record ? [{ target, record }] : [];
+        }),
+      });
+    }
+    for (const [name, target] of Object.entries(product.deploy ?? {})) {
+      for (const dependency of target.dependsOn ?? []) {
+        if (dependency.atLeast === undefined && dependency.match === undefined) continue;
+        const depId = dependency.product ?? id;
+        if (depId !== options.product) continue;
+        const other = options.config.products[depId];
+        if (!other) continue;
+        const resolved = resolveTarget({ id: depId, product: other, target: dependency.target });
+        if ('refused' in resolved || resolved.name !== options.target) continue;
+        out.push({
+          _tag: 'DependsOn',
+          product: id,
+          target: name,
+          dependency,
+          live: records?.targets[name]?.production,
+        });
+      }
+    }
+  }
+  return out;
 });
 
 /**
@@ -269,11 +344,31 @@ export const deploy = Effect.fn('Charlotte.deploy')(function* (options: {
     const { file } = depId === options.product ? own : yield* readDeployFile(main, depId);
     dependencies.push('name' in depTarget ? file?.targets[depTarget.name]?.production : undefined);
   }
+  // The deploy order this product's releases asked for, each with what's live where it waits.
+  const requirements: RequirementFacts[] = [];
+  for (const requirement of (yield* readRequiresFile(main, options.product))?.requires ?? []) {
+    const { needs } = requirement;
+    const { file } =
+      needs.product === options.product ? own : yield* readDeployFile(main, needs.product);
+    requirements.push({ requirement, live: file?.targets[needs.target]?.production });
+  }
   const tagPrefix = tagPrefixOf(options.product, product);
   const decision = productionDecision({
     id: options.product,
     tagPrefix,
     target: resolved.target,
+    targetName: resolved.name,
+    requirements,
+    ...(options.rollback
+      ? {
+          dependents: yield* dependentsOf({
+            config,
+            main,
+            product: options.product,
+            target: resolved.name,
+          }),
+        }
+      : {}),
     head: commit,
     mainHead: main,
     tagsAtHead: yield* repo.tagsAtHead,

@@ -153,7 +153,10 @@ const targetDetail = (t: DashTarget, branch: string): string => {
       ? 'no production deploy recorded'
       : '';
   const needs = t.dependsOn.length > 0 ? `needs ${t.dependsOn.map(escapeHtml).join(', ')}` : '';
-  return `<li><strong>${escapeHtml(t.name)}</strong> ${dim([envs, live, needs].filter(Boolean).join(' · '))}</li>`;
+  const waits = t.waits?.length
+    ? ` <span class="warn">waits for ${t.waits.map(escapeHtml).join(', ')}</span>`
+    : '';
+  return `<li><strong>${escapeHtml(t.name)}</strong> ${dim([envs, live, needs].filter(Boolean).join(' · '))}${waits}</li>`;
 };
 
 /** The commit that added a change file, linked to its forge page when there is one. */

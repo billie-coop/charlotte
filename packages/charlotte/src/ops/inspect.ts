@@ -1,19 +1,32 @@
 /** `status`, `check` and `add`: what's pending, whether a branch is ready, and writing a change file. */
-import { Effect, Option } from 'effect';
-import { CHANGES_DIR, nameOf, type Product, STAGING_REFS, tagPrefixOf } from '../config';
+import { Effect, Option, Schema } from 'effect';
+import {
+  CHANGES_DIR,
+  type CharlotteConfig,
+  deployRecordPath,
+  nameOf,
+  type Product,
+  requiresPath,
+  STAGING_REFS,
+  tagPrefixOf,
+} from '../config';
 import {
   type ChangeFile,
   type ChangeKind,
+  type DeployAfter,
   formatChangeFile,
   parseChangeFile,
   slugFromNote,
 } from '../core/changes';
+import { DeployFile } from '../core/deploy';
+import { checkDeployOrder } from '../core/order';
+import { RequiresFile } from '../core/requires';
 import { versionDrift } from '../core/drift';
 import { matchesAny } from '../core/glob';
 import { sameIgnoringKeys } from '../core/ignore';
 import { type ConditionOutcome, checkBranch, decideRelease } from '../core/policy';
 import type { Bump } from '../core/semver';
-import { CheckFailed, ConfigError } from '../errors';
+import { CheckFailed, ConfigError, FileError } from '../errors';
 import { Repo } from '../ports/Repo';
 import { evaluateConditions } from './conditions';
 import { readCurrentVersion } from './version';
@@ -181,6 +194,35 @@ export const status = Effect.fn('Charlotte.status')(function* (options: {
   return { products: out, fetchProblem: fetched.problem, lastFetched };
 });
 
+const decodeDeployFile = Schema.decodeUnknownEffect(Schema.fromJsonString(DeployFile));
+const decodeRequiresFile = Schema.decodeUnknownEffect(Schema.fromJsonString(RequiresFile));
+
+/** Each product's deploy record and recorded requirements, as this checkout has them. */
+const readRecords = Effect.fnUntraced(function* (config: CharlotteConfig) {
+  const records = new Map<string, DeployFile>();
+  const requires = new Map<string, RequiresFile>();
+  for (const id of Object.keys(config.products)) {
+    const deployPath = deployRecordPath(id);
+    const deployText = yield* readFileIfExists(deployPath);
+    if (deployText !== undefined)
+      records.set(
+        id,
+        yield* decodeDeployFile(deployText).pipe(
+          Effect.mapError((e) => new FileError({ path: deployPath, message: e.message })),
+        ),
+      );
+    const requiresText = yield* readFileIfExists(requiresPath(id));
+    if (requiresText !== undefined)
+      requires.set(
+        id,
+        yield* decodeRequiresFile(requiresText).pipe(
+          Effect.mapError((e) => new FileError({ path: requiresPath(id), message: e.message })),
+        ),
+      );
+  }
+  return { records, requires };
+});
+
 export const check = Effect.fn('Charlotte.check')(function* (options: { readonly base: string }) {
   const repo = yield* Repo;
   const config = yield* loadConfig();
@@ -219,7 +261,24 @@ export const check = Effect.fn('Charlotte.check')(function* (options: { readonly
     changesDir: CHANGES_DIR,
     ignored,
   });
-  if (result.problems.length > 0) return yield* new CheckFailed({ problems: result.problems });
+  const valid = parsed.flatMap((r) => (r._tag === 'Parsed' ? [r.change] : []));
+  const versions = new Map<string, string>();
+  for (const change of valid)
+    for (const { needs } of change.after ?? []) {
+      const needed = config.products[needs.product];
+      if (needed && !versions.has(needs.product))
+        versions.set(needs.product, yield* readCurrentVersion(needs.product, needed));
+    }
+  const order = checkDeployOrder({
+    config,
+    changesDir: CHANGES_DIR,
+    changes: valid,
+    touched: touchedChangeFiles,
+    versions,
+    ...(yield* readRecords(config)),
+  });
+  const problems = [...result.problems, ...order.problems];
+  if (problems.length > 0) return yield* new CheckFailed({ problems });
   // Warnings only: a checkout without tags (a shallow CI clone) finds none and says nothing.
   const warnings: string[] = [];
   for (const [id, product] of Object.entries(config.products)) {
@@ -232,7 +291,7 @@ export const check = Effect.fn('Charlotte.check')(function* (options: { readonly
     });
     if (drift) warnings.push(drift);
   }
-  return { ...result, warnings, notCounted };
+  return { ...result, warnings, notCounted, order: order.lines };
 });
 
 /** Writes `.charlotte/changes/<slug>.md`, numbering the name if it's taken. */
@@ -240,13 +299,18 @@ export const add = Effect.fn('Charlotte.add')(function* (options: {
   readonly products: ReadonlyMap<string, ChangeKind>;
   readonly note: string;
   readonly name?: string | undefined;
+  /** Deploy order: `api/functions after: viewer`. */
+  readonly after?: readonly DeployAfter[] | undefined;
 }) {
   const config = yield* loadConfig();
   for (const id of options.products.keys()) {
     if (!config.products[id])
       return yield* new ConfigError({ message: `"${id}" is not a product` });
   }
-  const text = formatChangeFile(options.products, options.note);
+  for (const { needs } of options.after ?? [])
+    if (!config.products[needs.product])
+      return yield* new ConfigError({ message: `"${needs.product}" is not a product` });
+  const text = formatChangeFile(options.products, options.note, options.after);
   const checked = parseChangeFile('new.md', text);
   if (checked._tag === 'Invalid')
     return yield* new ConfigError({ message: `the change file ${checked.reason}` });

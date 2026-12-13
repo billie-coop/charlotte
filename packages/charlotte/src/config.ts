@@ -158,6 +158,12 @@ export const DeployTarget = Schema.Struct({
   production: Schema.optionalKey(ProductionDeploy),
   /** Checked before a production deploy; charlotte sequences nothing. */
   dependsOn: Schema.optionalKey(Schema.Array(Dependency)),
+  /**
+   * `gradual`: people take this deploy at their own pace (an over-the-air
+   * update, a store or APK build), so it being live doesn't mean they run it.
+   * A change file can't name it as a deploy to wait for. `immediate` when left out.
+   */
+  adoption: Schema.optionalKey(Schema.Literals(['immediate', 'gradual'])),
 });
 export type DeployTarget = typeof DeployTarget.Type;
 
@@ -256,6 +262,9 @@ export const conditionOutputPath = (id: string, name: string): string =>
   `${CONDITIONS_DIR}/${id}/${name}.txt`;
 export const DEPLOYS_DIR = '.charlotte/deploys';
 export const deployRecordPath = (id: string): string => `${DEPLOYS_DIR}/${id}.json`;
+export const REQUIRES_DIR = '.charlotte/requires';
+/** What a product's releases need live before they deploy, from the `after` lines of their change files. */
+export const requiresPath = (id: string): string => `${REQUIRES_DIR}/${id}.json`;
 /** `<product>/<target>` here points at the commit last deployed to that target's staging. */
 export const STAGING_REFS = 'refs/deploys/staging/';
 export const stagingRef = (id: string, target: string): string => `${STAGING_REFS}${id}/${target}`;
