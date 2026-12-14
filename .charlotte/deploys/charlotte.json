@@ -4,12 +4,12 @@
   "targets": {
     "docs": {
       "production": {
-        "version": "0.2.1",
-        "tag": "v0.2.1",
-        "commit": "f528394e33e84e26ba4bbd91e7f93e80a402d304",
-        "deployedAt": "2026-12-12T06:02:53.763Z",
+        "version": "0.3.0",
+        "tag": "v0.3.0",
+        "commit": "c7021178febfd67e961518f1a53c0b0f8361e8bd",
+        "deployedAt": "2026-12-14T17:45:49.799Z",
         "by": "stephenlaughton",
-        "run": "https://github.com/billie-coop/charlotte/actions/runs/48939382694",
+        "run": "https://github.com/billie-coop/charlotte/actions/runs/49351554873",
         "rollback": false
       }
     },
