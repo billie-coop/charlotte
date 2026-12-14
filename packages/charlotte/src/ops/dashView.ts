@@ -2,8 +2,9 @@
  * `charlotte dash` as HTML: the page, and the products table the server sends
  * again over server-sent events whenever it changes. One row per product,
  * by group and then id, with its labels as badges and filters; a click on a row
- * opens its details, which give each deploy target's staging; the row shows
- * the newest. A product shows when it has any filter that's on, or every
+ * opens its details, which give each deploy target's environments; the row
+ * shows a column per environment, for one kept by a ref the newest of the
+ * product's targets. A product shows when it has any filter that's on, or every
  * product when none is; the page keeps the filters in its URL
  * (`?labels=launched,brewing`). Three views, also in the URL: the flat table;
  * `?view=nested`, a row per group that opens into its products as a tree by
@@ -14,10 +15,17 @@
 import { type Nest, nestByNeeds } from '../core/dependencies';
 import { groupProducts } from '../core/groups';
 import type { Bump } from '../core/semver';
-import type { DashChange, DashProduct, DashSnapshot, DashTarget } from './dash';
+import type {
+  DashChange,
+  DashDeploy,
+  DashEnvironment,
+  DashProduct,
+  DashSnapshot,
+  DashTarget,
+} from './dash';
 import { renderDashGraph } from './dashGraph';
 import { escapeHtml } from './html';
-import type { NextRelease, StagingStatus } from './inspect';
+import type { NextRelease, RefStatus } from './inspect';
 
 export { escapeHtml };
 
@@ -28,7 +36,23 @@ const dim = (html: string) => `<span class="dim">${html}</span>`;
 const time = (iso: string, style: 'short' | 'long') =>
   `<time datetime="${escapeHtml(iso)}" data-style="${style}">${escapeHtml(iso.slice(0, 10))}</time>`;
 
-const COLUMNS = ['Product', 'Version', 'Pending', 'Next', 'Staging', 'Production', 'Deploys'];
+/** What every row needs from the snapshot: the branch refs are compared with, and the environments. */
+interface View {
+  readonly branch: string;
+  readonly environments: readonly DashEnvironment[];
+}
+
+const capitalized = (name: string) => `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+
+/** A column per environment, between the release and the deploy targets. */
+const columns = (view: View): string[] => [
+  'Product',
+  'Version',
+  'Pending',
+  'Next',
+  ...view.environments.map((e) => capitalized(e.name)),
+  'Deploys',
+];
 
 const highestBump = (p: DashProduct): Bump | undefined => {
   const kinds = new Set(p.pending.map((c) => c.kind));
@@ -62,7 +86,7 @@ const nextCell = (n: NextRelease, unchecked: boolean): string => {
   }
 };
 
-const stagingText = (s: StagingStatus, branch: string): string => {
+const refText = (s: RefStatus, branch: string): string => {
   switch (s._tag) {
     case 'NoDeploy':
       return dim('none yet');
@@ -77,40 +101,49 @@ const stagingText = (s: StagingStatus, branch: string): string => {
 };
 
 /** Higher is newer: a deploy fewer commits behind the branch, then one not compared, then none. */
-const freshness = (s: StagingStatus): number =>
+const freshness = (s: RefStatus): number =>
   s._tag === 'Compared'
     ? -s.behind
     : s._tag === 'NotCompared'
       ? Number.MIN_SAFE_INTEGER
       : Number.NEGATIVE_INFINITY;
 
-/** The newest staging deploy among the targets, named when the product has more than one staging target. */
-const stagingCell = (p: DashProduct, branch: string): string => {
-  const staged = p.targets.flatMap((t) =>
-    t.staging ? [{ name: t.name, staging: t.staging }] : [],
+/** Each of the product's targets with a step in this environment, and that step. */
+const deploysIn = (p: DashProduct, environment: string) =>
+  p.targets.flatMap((t) => {
+    const deploy = t.deploys.find((d) => d.environment === environment);
+    return deploy ? [{ name: t.name, deploy }] : [];
+  });
+
+/** An environment kept by a ref: the newest deploy among the targets, named when more than one deploys there. */
+const refCell = (p: DashProduct, environment: string, branch: string): string => {
+  const refs = deploysIn(p, environment).flatMap(({ name, deploy }) =>
+    deploy.ref ? [{ name, ref: deploy.ref }] : [],
   );
-  const newest = staged.reduce<(typeof staged)[number] | undefined>(
-    (best, t) => (best && freshness(best.staging) >= freshness(t.staging) ? best : t),
+  const newest = refs.reduce<(typeof refs)[number] | undefined>(
+    (best, t) => (best && freshness(best.ref) >= freshness(t.ref) ? best : t),
     undefined,
   );
   if (!newest) return '';
-  const text = stagingText(newest.staging, branch);
-  return staged.length > 1 ? `${dim(escapeHtml(newest.name))} ${text}` : text;
+  const text = refText(newest.ref, branch);
+  return refs.length > 1 ? `${dim(escapeHtml(newest.name))} ${text}` : text;
 };
 
-const liveShort = (t: DashTarget): string => {
-  if (!t.live) return dim('—');
-  const what = t.live.version ? escapeHtml(t.live.version) : `<code>${short(t.live.commit)}</code>`;
-  return `${what}${t.live.rollback ? ' <span class="warn">rollback</span>' : ''} ${dim(time(t.live.deployedAt, 'short'))}`;
+const liveShort = (d: DashDeploy): string => {
+  if (!d.live) return dim('—');
+  const what = d.live.version ? escapeHtml(d.live.version) : `<code>${short(d.live.commit)}</code>`;
+  return `${what}${d.live.rollback ? ' <span class="warn">rollback</span>' : ''} ${dim(time(d.live.deployedAt, 'short'))}`;
 };
 
-/** One line per target with a production deploy, named when there's more than one; a dash when none has a record. */
-const productionCell = (p: DashProduct): string => {
-  const targets = p.targets.filter((t) => t.productionFrom !== undefined);
+/** An environment kept in the record file: a line per target, named when there's more than one; a dash when none has a record. */
+const fileCell = (p: DashProduct, environment: string): string => {
+  const targets = deploysIn(p, environment);
   if (targets.length === 0) return '';
-  if (!targets.some((t) => t.live)) return dim('—');
-  if (targets.length === 1 && targets[0]) return liveShort(targets[0]);
-  return targets.map((t) => `<div>${dim(escapeHtml(t.name))} ${liveShort(t)}</div>`).join('');
+  if (!targets.some((t) => t.deploy.live)) return dim('—');
+  if (targets.length === 1 && targets[0]) return liveShort(targets[0].deploy);
+  return targets
+    .map((t) => `<div>${dim(escapeHtml(t.name))} ${liveShort(t.deploy)}</div>`)
+    .join('');
 };
 
 const targetsCell = (p: DashProduct): string => p.targets.map((t) => escapeHtml(t.name)).join(', ');
@@ -136,22 +169,30 @@ const productCell = (options: {
   return `<span class="name"${p.description ? ` title="${escapeHtml(p.description)}"` : ''}>${escapeHtml(p.name)}</span>${info}${warn}${labels}`;
 };
 
-const targetDetail = (t: DashTarget, branch: string): string => {
-  const envs = [
-    t.staging ? `staging ${stagingText(t.staging, branch)}` : '',
-    t.productionFrom ? `production from ${t.productionFrom}` : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
-  const live = t.live
-    ? `live ${t.live.version ? escapeHtml(t.live.version) : ''} at <code>${short(t.live.commit)}</code>, ${time(t.live.deployedAt, 'long')} by ${
-        t.live.run
-          ? `<a href="${escapeHtml(t.live.run)}" target="_blank" rel="noreferrer">${escapeHtml(t.live.by)}</a>`
-          : escapeHtml(t.live.by)
+/** A deploy kept in the record file: what's live, or that nothing is recorded. */
+const liveDetail = (d: DashDeploy): string =>
+  d.live
+    ? `live in ${escapeHtml(d.environment)} ${d.live.version ? escapeHtml(d.live.version) : ''} at <code>${short(d.live.commit)}</code>, ${time(d.live.deployedAt, 'long')} by ${
+        d.live.run
+          ? `<a href="${escapeHtml(d.live.run)}" target="_blank" rel="noreferrer">${escapeHtml(d.live.by)}</a>`
+          : escapeHtml(d.live.by)
       }`
-    : t.productionFrom
-      ? 'no production deploy recorded'
-      : '';
+    : `no ${escapeHtml(d.environment)} deploy recorded`;
+
+const targetDetail = (t: DashTarget, view: View): string => {
+  const kept = (d: DashDeploy) =>
+    view.environments.find((e) => e.name === d.environment)?.record === 'ref';
+  const envs = t.deploys
+    .map((d) =>
+      kept(d)
+        ? `${escapeHtml(d.environment)} ${d.ref ? refText(d.ref, view.branch) : dim('none yet')}`
+        : `${escapeHtml(d.environment)} from ${d.from}`,
+    )
+    .join(', ');
+  const live = t.deploys
+    .filter((d) => !kept(d))
+    .map(liveDetail)
+    .join(' · ');
   const needs = t.dependsOn.length > 0 ? `needs ${t.dependsOn.map(escapeHtml).join(', ')}` : '';
   return `<li><strong>${escapeHtml(t.name)}</strong> ${dim([envs, live, needs].filter(Boolean).join(' · '))}</li>`;
 };
@@ -163,7 +204,7 @@ const origin = (c: DashChange): string => {
   return ` ${c.url ? `<a href="${escapeHtml(c.url)}" target="_blank" rel="noreferrer">${sha}</a>` : dim(sha)}`;
 };
 
-const details = (p: DashProduct, branch: string): string =>
+const details = (p: DashProduct, view: View): string =>
   [
     p.problems.map((m) => `<p class="bad">${escapeHtml(m)}</p>`).join(''),
     `<p>${p.description ? `${escapeHtml(p.description)} · ` : ''}<code>${escapeHtml(p.id)}</code></p>`,
@@ -176,31 +217,32 @@ const details = (p: DashProduct, branch: string): string =>
           .join('')}</ul>`
       : '',
     p.targets.length > 0
-      ? `<h4>Deploys</h4><ul>${p.targets.map((t) => targetDetail(t, branch)).join('')}</ul>`
+      ? `<h4>Deploys</h4><ul>${p.targets.map((t) => targetDetail(t, view)).join('')}</ul>`
       : '',
   ].join('');
 
 /** Every cell but the product's own. */
-const otherCells = (p: DashProduct, branch: string): string[] => [
+const otherCells = (p: DashProduct, view: View): string[] => [
   p.version ? escapeHtml(p.version) : '<span class="bad">?</span>',
   pendingCell(p),
   nextCell(p.next, p.unchecked),
-  stagingCell(p, branch),
-  productionCell(p),
+  ...view.environments.map((e) =>
+    e.record === 'ref' ? refCell(p, e.name, view.branch) : fileCell(p, e.name),
+  ),
   targetsCell(p),
 ];
 
 /** The flat table's rows for a product: the row and its details. */
-const rows = (p: DashProduct, branch: string): string => {
+const rows = (p: DashProduct, view: View): string => {
   const id = escapeHtml(p.id);
   const labels = escapeHtml(p.labels.join(' '));
   return `<tr class="product" data-id="${id}" data-labels="${labels}">${[
     productCell({ product: p }),
-    ...otherCells(p, branch),
+    ...otherCells(p, view),
   ]
     .map((c) => `<td>${c}</td>`)
     .join('')}</tr>
-<tr class="detail" data-for="${id}" data-labels="${labels}" hidden><td colspan="${COLUMNS.length}">${details(p, branch)}</td></tr>`;
+<tr class="detail" data-for="${id}" data-labels="${labels}" hidden><td colspan="${columns(view).length}">${details(p, view)}</td></tr>`;
 };
 
 /** Each product's name, for the products a nested row also needs. */
@@ -216,7 +258,7 @@ const nestRows = (options: {
   readonly parent: string;
   readonly depth: number;
   readonly names: Names;
-  readonly branch: string;
+  readonly view: View;
 }): string =>
   options.nests
     .map(({ product: p, parent, children }) => {
@@ -227,8 +269,8 @@ const nestRows = (options: {
       const note = also.length > 0 ? ` ${dim(`also needs ${escapeHtml(also.join(', '))}`)}` : '';
       const cell = `<span class="indent" style="width:${options.depth * 20}px"></span>${twisty(children.length > 0)}${productCell({ product: p, info: true })}${note}`;
       const attrs = `data-id="${escapeHtml(p.id)}" data-labels="${escapeHtml(p.labels.join(' '))}" data-path="${escapeHtml(path)}" data-parent="${escapeHtml(options.parent)}"`;
-      return `<tr class="nest product" ${attrs} hidden>${[cell, ...otherCells(p, options.branch)].map((c) => `<td>${c}</td>`).join('')}</tr>
-<tr class="detail" data-for="${escapeHtml(p.id)}" data-path="${escapeHtml(path)}" hidden><td colspan="${COLUMNS.length}">${details(p, options.branch)}</td></tr>${nestRows(
+      return `<tr class="nest product" ${attrs} hidden>${[cell, ...otherCells(p, options.view)].map((c) => `<td>${c}</td>`).join('')}</tr>
+<tr class="detail" data-for="${escapeHtml(p.id)}" data-path="${escapeHtml(path)}" hidden><td colspan="${columns(options.view).length}">${details(p, options.view)}</td></tr>${nestRows(
         { ...options, nests: children, parent: path, depth: options.depth + 1 },
       )}`;
     })
@@ -238,19 +280,19 @@ const nestRows = (options: {
 const nestedTable = (options: {
   readonly groups: ReadonlyMap<string, readonly DashProduct[]>;
   readonly names: Names;
-  readonly branch: string;
+  readonly view: View;
   readonly head: string;
 }): string => {
   const groups = [...options.groups]
     .map(([group, products], index) => {
       const path = `g${index}`;
-      return `<tr class="nest group" data-path="${path}"><th colspan="${COLUMNS.length}">${twisty(true)}${escapeHtml(group)} <small>${products.length}</small></th></tr>${nestRows(
+      return `<tr class="nest group" data-path="${path}"><th colspan="${columns(options.view).length}">${twisty(true)}${escapeHtml(group)} <small>${products.length}</small></th></tr>${nestRows(
         {
           nests: nestByNeeds(products),
           parent: path,
           depth: 1,
           names: options.names,
-          branch: options.branch,
+          view: options.view,
         },
       )}`;
     })
@@ -275,12 +317,15 @@ export const renderDashBody = (snapshot: DashSnapshot): string => {
           .map((c) => `<p>.charlotte/changes/${escapeHtml(c.name)} ${escapeHtml(c.reason)}</p>`)
           .join('')}</div>`
       : '';
-  const head = `<thead><tr>${COLUMNS.map((c) => `<th>${c}</th>`).join('')}</tr></thead>`;
+  const view: View = { branch: snapshot.branch, environments: snapshot.environments };
+  const head = `<thead><tr>${columns(view)
+    .map((c) => `<th>${escapeHtml(c)}</th>`)
+    .join('')}</tr></thead>`;
   const bodies = [...groups]
     .map(
       ([group, products]) =>
-        `<tbody><tr class="group"><th colspan="${COLUMNS.length}">${escapeHtml(group)}</th></tr>${products
-          .map((p) => rows(p, snapshot.branch))
+        `<tbody><tr class="group"><th colspan="${columns(view).length}">${escapeHtml(group)}</th></tr>${products
+          .map((p) => rows(p, view))
           .join('')}</tbody>`,
     )
     .join('');
@@ -288,7 +333,7 @@ export const renderDashBody = (snapshot: DashSnapshot): string => {
   const views = VIEWS.map(
     ([view, text]) => `<button type="button" data-view="${view}">${text}</button>`,
   ).join('');
-  return `<nav class="filters"><span class="views">${views}</span>${filters}<span class="dim legend">Staging −n: commits behind ${escapeHtml(snapshot.branch)} · <span class="hint-flat">click a row for details</span><span class="hint-nested">click a row to open it, ⓘ for details</span></span></nav>${invalid}<table class="flat">${head}${bodies}</table>${nestedTable({ groups, names, branch: snapshot.branch, head })}${renderDashGraph(snapshot.products)}`;
+  return `<nav class="filters"><span class="views">${views}</span>${filters}<span class="dim legend">−n: commits behind ${escapeHtml(snapshot.branch)} · <span class="hint-flat">click a row for details</span><span class="hint-nested">click a row to open it, ⓘ for details</span></span></nav>${invalid}<table class="flat">${head}${bodies}</table>${nestedTable({ groups, names, view, head })}${renderDashGraph(snapshot.products)}`;
 };
 
 /** Each view's value in `?view=`, flat being none, and its button. */

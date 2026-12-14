@@ -57,12 +57,12 @@ export const renderPlan = (plan: DeployPlan, color: boolean): string => {
     value: `${paint(short(plan.commit), 'cyan', color)} ${plan.branch ? `on ${plan.branch}` : 'detached'}${plan.tag ? `, ${plan.tag}` : ''}`,
   };
   const checks: Row[] =
-    plan.environment === 'staging'
+    plan.checks.length === 0
       ? [
           {
             mark: EMOJI.skipped,
             label: 'checks',
-            value: 'none: staging deploys any commit',
+            value: `none: ${plan.environment} deploys any commit`,
             style: 'dim',
           },
         ]
@@ -139,7 +139,7 @@ export const renderEvent = (
 export interface DeployLinks {
   /** The deployed commit's page. */
   readonly commit?: string | undefined;
-  /** The page of the commit that recorded a production deploy. */
+  /** The page of the commit that recorded a deploy in the record file. */
   readonly record?: string | undefined;
 }
 

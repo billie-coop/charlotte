@@ -253,15 +253,15 @@ export function Overview({ section }: { section: string | undefined }) {
           <li>
             <h3>Deploy</h3>
             <p>
-              Runs the product's own command. Production only from the newest tag;{' '}
-              <code>--rollback</code> redeploys an older one.
+              Runs the product's own command in an environment the config defines: staging any
+              commit, production only the newest tag, or whatever rules yours spells out.
             </p>
           </li>
           <li>
             <h3>Record</h3>
             <p>
-              Production: what's live, in <code>.charlotte/deploys/&lt;product&gt;.json</code>.
-              Staging: a git ref per product.
+              What's live, in <code>.charlotte/deploys/&lt;product&gt;.json</code>, or a git ref per
+              environment and target, as each environment says.
             </p>
           </li>
         </ol>

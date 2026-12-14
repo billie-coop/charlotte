@@ -12,6 +12,7 @@ import { processCommandsLayer } from '../../src/adapters/commands';
 import { gitRepoLayer } from '../../src/adapters/git';
 import { type GithubSettings, runWorkflow } from '../../src/github/index';
 import { deploy } from '../../src/ops/deploy';
+import { environments } from '../environments';
 
 // GitHub's API is a local server: it answers what the blocks ask, and keeps each request.
 const CLI = resolve(import.meta.dirname, '../../src/github/cli.ts');
@@ -193,6 +194,7 @@ describe('charlotte-github run-workflow, as a deploy command', () => {
     write(
       '.charlotte/config.json',
       JSON.stringify({
+        environments,
         products: {
           site: {
             tagPrefix: 'v',

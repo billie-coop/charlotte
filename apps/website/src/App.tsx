@@ -3,7 +3,7 @@ import { DocView } from './components/DocView';
 import { Overview } from './components/Overview';
 import { DOC_PAGES, findPage } from './pages';
 
-/** `#deploys/whats-on-staging` → page `deploys`, section `deploys/whats-on-staging`. No page is the overview. */
+/** `#deploys/deploy-refs` → page `deploys`, section `deploys/deploy-refs`. No page is the overview. */
 interface Route {
   readonly page: string | undefined;
   readonly section: string | undefined;

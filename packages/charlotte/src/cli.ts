@@ -16,7 +16,6 @@ import { serveDash } from './adapters/dashServer';
 import { gitRepoLayer } from './adapters/git';
 import { forgeLayer } from './adapters/forge';
 import type { ChangeKind } from './core/changes';
-import { ENVIRONMENTS, isEnvironment } from './core/deploy';
 import { BUMPS } from './core/semver';
 import type { CharlotteError, DeployFailed, DeployRefused } from './errors';
 import { ConfigError } from './errors';
@@ -104,7 +103,7 @@ const statusCommand = Command.make(
       Flag.optional,
     ),
     fetch: Flag.Boolean('fetch').pipe(
-      Flag.withDescription('Fetch what is on staging from the remote first'),
+      Flag.withDescription('Fetch the deploy refs from the remote first'),
       Flag.withDefault(false),
     ),
   },
@@ -122,13 +121,15 @@ const statusCommand = Command.make(
                 }),
             ...products.flatMap((p) => (p.drift ? [`\nWarning: ${p.drift}`] : [])),
             ...(fetchProblem
-              ? [`\nStaging from the local copies; fetching from ${remote} failed: ${fetchProblem}`]
-              : fetch || !products.some((p) => p.staging)
+              ? [
+                  `\nDeploy refs from the local copies; fetching from ${remote} failed: ${fetchProblem}`,
+                ]
+              : fetch || !products.some((p) => p.refs)
                 ? []
                 : [
                     lastFetched
-                      ? `\nStaging as of the last fetch from ${remote}, ${ago(lastFetched, new Date())}; --fetch to update.`
-                      : `\nStaging not fetched from ${remote} yet; --fetch to get it.`,
+                      ? `\nDeploy refs as of the last fetch from ${remote}, ${ago(lastFetched, new Date())}; --fetch to update.`
+                      : `\nDeploy refs not fetched from ${remote} yet; --fetch to get them.`,
                   ]),
           ].join('\n'),
         ),
@@ -137,7 +138,7 @@ const statusCommand = Command.make(
     ),
 ).pipe(
   Command.withDescription(
-    'Pending change files, the next release and what is on staging, for each product',
+    'Pending change files, the next release and the commit each deploy ref points at (staging, dev…), for each product',
   ),
 );
 
@@ -359,7 +360,7 @@ const deployCommand = Command.make(
   {
     product: Argument.String('product'),
     environment: Argument.String('environment').pipe(
-      Argument.withDescription(ENVIRONMENTS.join(' or ')),
+      Argument.withDescription('An environment the config declares (dev, staging, production…)'),
     ),
     passThrough: Argument.String('args').pipe(
       Argument.withDescription('After --: added to the deploy command, e.g. -- --no-screenshots'),
@@ -370,7 +371,7 @@ const deployCommand = Command.make(
       Flag.optional,
     ),
     rollback: Flag.Boolean('rollback').pipe(
-      Flag.withDescription('Deploy a release older than the newest'),
+      Flag.withDescription('Deploy a release older than the newest, where rollback allows it'),
       Flag.withDefault(false),
     ),
     dryRun: Flag.Boolean('dry-run').pipe(
@@ -379,7 +380,7 @@ const deployCommand = Command.make(
     ),
     recordOnly: Flag.Boolean('record-only').pipe(
       Flag.withDescription(
-        'Production: check and record a release that is already live, without running the command (adopting charlotte)',
+        'Check and record a deploy that is already live, without running the command (adopting charlotte); for an environment with recordOnly',
       ),
       Flag.withDefault(false),
     ),
@@ -393,7 +394,7 @@ const deployCommand = Command.make(
     ),
     recordOut: Flag.String('record-out').pipe(
       Flag.withDescription(
-        'Write the production record, or the staging ref to move, to this file for a later job to push',
+        'Write the record, or the ref to move, to this file for a later job to push',
       ),
       Flag.optional,
     ),
@@ -414,10 +415,6 @@ const deployCommand = Command.make(
     summary,
   }) =>
     Effect.gen(function* () {
-      if (!isEnvironment(environment))
-        return yield* new ConfigError({
-          message: `"${environment}" is not an environment: ${ENVIRONMENTS.join(' or ')}`,
-        });
       const env = process.env;
       const color = colorOn(process.stdout);
       // Once the checks are shown, a refusal needn't repeat them.
@@ -516,7 +513,7 @@ const dashCommand = Command.make(
           ...options,
           onListening: (url) =>
             Console.log(
-              `charlotte dash on ${url}\nStaging compares with the local copy of ${options.remote}/${options.branch}; git fetch to bring it up to date.`,
+              `charlotte dash on ${url}\nDeploy refs compare with the local copy of ${options.remote}/${options.branch}; git fetch to bring it up to date.`,
             ),
         }),
       ).pipe(Effect.provide(forge));
@@ -530,7 +527,7 @@ const dashCommand = Command.make(
     ),
 ).pipe(
   Command.withDescription(
-    'A live page of every product: versions, pending change files, staging and production',
+    'A live page of every product: versions, pending change files and each environment',
   ),
 );
 

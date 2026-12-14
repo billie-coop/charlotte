@@ -18,6 +18,7 @@ import { processCommandsLayer } from '../../src/adapters/commands';
 import { gitRepoLayer } from '../../src/adapters/git';
 import { publishPackage } from '../../src/npm/index';
 import { deploy } from '../../src/ops/deploy';
+import { environments } from '../environments';
 
 // npm on PATH is a shim: `view` and `publish` are logged and faked (nothing is published
 // and nothing is asked of the registry); everything else is the real npm.
@@ -171,6 +172,7 @@ describe('charlotte-npm publish, as a deploy command', () => {
     write(
       '.charlotte/config.json',
       JSON.stringify({
+        environments,
         products: {
           lib: {
             tagPrefix: 'v',

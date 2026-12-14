@@ -10,6 +10,7 @@ import { processCommandsLayer } from '../../src/adapters/commands';
 import { gitRepoLayer } from '../../src/adapters/git';
 import { type DeployContext, type DeployEvent, deploy } from '../../src/ops/deploy';
 import { status } from '../../src/ops/inspect';
+import { environments } from '../environments';
 
 // Each deploy appends its environment and version to deployed.log, outside the repo, a pre-release's `pre=`, and `dry` on a dry run.
 const logCommand = (log: string) => [
@@ -26,6 +27,7 @@ let log = '';
 let events: DeployEvent[] = [];
 
 const config = () => ({
+  environments,
   products: {
     db: {
       paths: ['apps/db/**'],
@@ -63,7 +65,7 @@ const config = () => ({
             adapter: 'command',
             command: logCommand(log),
             from: 'anywhere',
-            identity: 'commit',
+            deploys: 'main',
           },
         },
       },
@@ -128,7 +130,7 @@ const laptop: DeployContext = { inCi: false };
 
 const run = (options: {
   product: string;
-  environment: 'staging' | 'production';
+  environment: string;
   target?: string;
   rollback?: boolean;
   dryRun?: boolean;
@@ -194,12 +196,15 @@ const statusOf = async (fetch: boolean) => {
   if (!Exit.isSuccess(exit)) throw Cause.squash(exit.cause);
   return exit.value;
 };
-/** Each product's staging, by target. */
+/** Each product's deploy refs in staging, by target. */
 const stagingStatus = async (fetch = true) =>
   Object.fromEntries(
     (await statusOf(fetch)).products.map((p) => [
       p.id,
-      p.staging && Object.fromEntries(p.staging.map((t) => [t.target, t.staging])),
+      p.refs &&
+        Object.fromEntries(
+          p.refs.filter((r) => r.environment === 'staging').map((r) => [r.target, r.status]),
+        ),
     ]),
   );
 
@@ -400,7 +405,9 @@ describe('production', () => {
       recordOnly: true,
       context: laptop,
     });
-    expect(refusal(staging)).toContain('--record-only is for production');
+    expect(refusal(staging)).toContain(
+      "staging doesn't allow --record-only (its recordOnly is off)",
+    );
   });
 
   it("writes a new record with the indent of the product's version file", async () => {
@@ -495,7 +502,10 @@ describe('production', () => {
         },
       },
     };
-    write('.charlotte/config.json', JSON.stringify({ products: withTargets }, null, 2));
+    write(
+      '.charlotte/config.json',
+      JSON.stringify({ environments, products: withTargets }, null, 2),
+    );
     commitAll('targets');
     git('push', '-q', 'origin', 'HEAD:main');
     release('db', '1.1.0');
@@ -769,5 +779,103 @@ describe('what it tells as it goes', () => {
     await run({ product: 'site', environment: 'staging', dryRun: true, context: laptop });
     expect(tags()).toEqual(['Planned']);
     expect(planOf().dryRun).toBe(true);
+  });
+});
+
+describe('environments from the config', () => {
+  /** The config with more environments, and a product deploying to them. */
+  const withEnvironments = () => {
+    const cfg = config();
+    write(
+      '.charlotte/config.json',
+      JSON.stringify(
+        {
+          environments: {
+            dev: { deploys: 'any-commit', record: 'ref', from: 'anywhere' },
+            ...environments,
+            beta: { deploys: 'release', record: 'file', from: 'anywhere', rollback: 'refuse' },
+          },
+          products: {
+            ...cfg.products,
+            app: {
+              paths: ['apps/app/**'],
+              versionFiles: [{ file: 'apps/site/package.json', format: 'json' }],
+              changelog: 'apps/app/CHANGELOG.md',
+              deploy: {
+                client: {
+                  dev: { adapter: 'command', command: logCommand(log) },
+                  beta: { adapter: 'command', command: logCommand(log) },
+                },
+              },
+            },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    commitAll('environments');
+    git('push', '-q', 'origin', 'HEAD:main');
+  };
+
+  it('deploys any commit to dev and points its own ref at it', async () => {
+    withEnvironments();
+    const exit = await run({ product: 'app', environment: 'dev', context: laptop });
+    expect(Exit.isSuccess(exit)).toBe(true);
+    const head = git('rev-parse', 'HEAD');
+    expect(deployed()).toEqual([`dev ${head}`]);
+    expect(remoteRef('refs/deploys/dev/app/client')).toBe(head);
+    expect(remoteRef('refs/deploys/staging/app/client')).toBeUndefined();
+    expect(remoteFile('.charlotte/deploys/app.json')).toBeUndefined();
+    const refs = (await statusOf(true)).products.find((p) => p.id === 'app')?.refs;
+    expect(refs).toEqual([
+      {
+        environment: 'dev',
+        target: 'client',
+        status: { _tag: 'Compared', commit: head, onMain: true, branches: ['main'], behind: 0 },
+      },
+    ]);
+  });
+
+  it('deploys a release to an environment not named production, and records it under its name', async () => {
+    withEnvironments();
+    tag('app-v2.0.0');
+    git('push', '-q', 'origin', '--tags');
+    const exit = await run({ product: 'app', environment: 'beta', context: laptop });
+    expect(Exit.isSuccess(exit)).toBe(true);
+    expect(deployed()).toEqual(['beta 2.0.0']);
+    const record = JSON.parse(remoteFile('.charlotte/deploys/app.json') ?? '{}');
+    expect(Object.keys(record.targets.client)).toEqual(['beta']);
+    expect(record.targets.client.beta).toMatchObject({ version: '2.0.0', tag: 'app-v2.0.0' });
+    expect(gitIn(remote, 'log', '-1', '--format=%s', 'main')).toBe(
+      'deploy: app 2.0.0 to beta (client)',
+    );
+    // beta's settings, not production's: no rollback, no --record-only.
+    expect(
+      refusal(await run({ product: 'app', environment: 'beta', rollback: true, context: laptop })),
+    ).toContain('app can’t roll back');
+    expect(
+      refusal(
+        await run({ product: 'app', environment: 'beta', recordOnly: true, context: laptop }),
+      ),
+    ).toContain("beta doesn't allow --record-only (its recordOnly is off)");
+  });
+
+  it('refuses an environment the config does not declare, and one the target has no step in', async () => {
+    withEnvironments();
+    expect(refusal(await run({ product: 'app', environment: 'prod', context: laptop }))).toContain(
+      '\\"prod\\" is not an environment: dev, staging, production or beta',
+    );
+    expect(
+      refusal(await run({ product: 'app', environment: 'staging', context: laptop })),
+    ).toContain('app client has no staging deploy');
+    expect(deployed()).toEqual([]);
+  });
+
+  it('refuses --rollback where the environment deploys any commit', async () => {
+    withEnvironments();
+    expect(
+      refusal(await run({ product: 'app', environment: 'dev', rollback: true, context: laptop })),
+    ).toContain('--rollback is for a deploy of a release; dev deploys any commit');
   });
 });

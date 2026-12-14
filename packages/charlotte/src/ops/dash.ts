@@ -4,21 +4,24 @@
  * is cheap enough to rebuild on every file change.
  */
 import { Effect, Schema } from 'effect';
-import { CHANGES_DIR, deployRecordPath, nameOf, type Product, STAGING_REFS } from '../config';
+import {
+  type CharlotteConfig,
+  CHANGES_DIR,
+  DEPLOY_REFS,
+  deployRecordPath,
+  nameOf,
+  type Product,
+  stepOf,
+} from '../config';
 import type { ChangeFile, ChangeKind } from '../core/changes';
 import { type Need, productLinks, type SharedPaths } from '../core/dependencies';
-import { DeployFile, type DeployRecord } from '../core/deploy';
+import { DeployFile, type DeployRecord, settingsFor } from '../core/deploy';
 import { decideRelease } from '../core/policy';
 import { BUMPS } from '../core/semver';
 import { FileError } from '../errors';
 import { Forge } from '../ports/Forge';
 import { Repo } from '../ports/Repo';
-import {
-  type NextRelease,
-  type StagingStatus,
-  stagingByTarget,
-  type TargetStaging,
-} from './inspect';
+import { type NextRelease, type RefStatus, refsByTarget, type TargetRef } from './inspect';
 import { readCurrentVersion } from './version';
 import { loadConfig, readChanges, readFileIfExists } from './workspace';
 
@@ -32,15 +35,27 @@ export interface DashChange {
   readonly url?: string;
 }
 
+/** An environment, as the page shows it: a column each, in config order. */
+export interface DashEnvironment {
+  readonly name: string;
+  readonly record: 'ref' | 'file';
+}
+
+/** A target's deploy to one environment. */
+export interface DashDeploy {
+  readonly environment: string;
+  readonly from: 'ci' | 'anywhere';
+  /** `record: "ref"`: what the ref points at. */
+  readonly ref?: RefStatus;
+  /** `record: "file"`: the last deploy, from `.charlotte/deploys/<product>.json`; left out when there's none. */
+  readonly live?: DeployRecord;
+}
+
 export interface DashTarget {
   readonly name: string;
-  /** What's on this target's staging; left out when it has no staging deploy. */
-  readonly staging?: StagingStatus;
-  /** Where production may deploy from; left out when the target has no production deploy. */
-  readonly productionFrom?: 'ci' | 'anywhere';
+  /** Each environment the target has a step in, in config order. */
+  readonly deploys: readonly DashDeploy[];
   readonly dependsOn: readonly string[];
-  /** The last production deploy, from `.charlotte/deploys/<product>.json`. */
-  readonly live?: DeployRecord;
 }
 
 export interface DashProduct {
@@ -63,6 +78,7 @@ export interface DashProduct {
 }
 
 export interface DashSnapshot {
+  readonly environments: readonly DashEnvironment[];
   readonly products: readonly DashProduct[];
   /** Every label, in the order products first use them. */
   readonly labels: readonly string[];
@@ -122,23 +138,35 @@ const nextRelease = (options: {
 };
 
 const targetsOf = (options: {
+  readonly config: CharlotteConfig;
   readonly product: Product;
   readonly records: DeployFile | undefined;
-  readonly staging: readonly TargetStaging[];
+  readonly refs: readonly TargetRef[];
 }): DashTarget[] =>
   Object.entries(options.product.deploy ?? {}).map(([name, target]) => {
-    const live = options.records?.targets[name]?.production;
-    const staging = options.staging.find((s) => s.target === name)?.staging;
+    const deploys = Object.entries(options.config.environments ?? {}).flatMap(
+      ([environment, env]): DashDeploy[] => {
+        const step = stepOf(target, environment);
+        if (!step) return [];
+        const from = settingsFor(env, step).from;
+        if (env.record === 'ref') {
+          const ref = options.refs.find(
+            (r) => r.environment === environment && r.target === name,
+          )?.status;
+          return [{ environment, from, ...(ref ? { ref } : {}) }];
+        }
+        const live = options.records?.targets[name]?.[environment];
+        return [{ environment, from, ...(live ? { live } : {}) }];
+      },
+    );
     return {
       name,
-      ...(staging ? { staging } : {}),
-      ...(target.production ? { productionFrom: target.production.from } : {}),
+      deploys,
       // A dependency with no product is on another target of this one.
       dependsOn: (target.dependsOn ?? []).map(
         (d) =>
           `${[d.product, d.target].filter(Boolean).join(' ')}${d.atLeast ? ` ≥ ${d.atLeast}` : ''}`,
       ),
-      ...(live ? { live } : {}),
     };
   });
 
@@ -176,7 +204,7 @@ export const dashSnapshot = Effect.fn('Charlotte.dashSnapshot')(function* (optio
   const config = yield* loadConfig();
   const parsed = yield* readChanges();
   const changes = parsed.flatMap((r) => (r._tag === 'Parsed' ? [r.change] : []));
-  const staged = yield* repo.refsUnder(STAGING_REFS);
+  const deployRefs = yield* repo.refsUnder(DEPLOY_REFS);
   // The local copy of the remote branch, as the last fetch left it.
   const main = `refs/remotes/${options.remote}/${options.branch}`;
   const origins = yield* changeOrigins({ names: changes.map((c) => c.name), main });
@@ -190,15 +218,16 @@ export const dashSnapshot = Effect.fn('Charlotte.dashSnapshot')(function* (optio
     const records = yield* readDeployRecords(id).pipe(
       Effect.catch((e) => Effect.sync(() => void problems.push(describe(e)))),
     );
-    const staging = yield* stagingByTarget({
+    const refs = yield* refsByTarget({
+      config,
       id,
       product,
-      staged,
+      refs: deployRefs,
       main,
       remote: options.remote,
       branch: options.branch,
     });
-    const targets = targetsOf({ product, records: records ?? undefined, staging });
+    const targets = targetsOf({ config, product, records: records ?? undefined, refs });
     const next: NextRelease =
       version === undefined ? { _tag: 'Nothing' } : nextRelease({ id, product, version, changes });
     products.push({
@@ -223,6 +252,10 @@ export const dashSnapshot = Effect.fn('Charlotte.dashSnapshot')(function* (optio
     });
   }
   const snapshot: DashSnapshot = {
+    environments: Object.entries(config.environments ?? {}).map(([name, env]) => ({
+      name,
+      record: env.record,
+    })),
     products,
     labels: [...new Set(products.flatMap((p) => p.labels))],
     invalidChanges: parsed.flatMap((r) =>
