@@ -18,6 +18,10 @@ const product = (overrides: Partial<DashProduct> & Pick<DashProduct, 'id'>): Das
 });
 
 const snapshot: DashSnapshot = {
+  environments: [
+    { name: 'staging', record: 'ref' },
+    { name: 'production', record: 'file' },
+  ],
   remote: 'origin',
   branch: 'main',
   labels: ['launched', 'web', 'brewing'],
@@ -43,23 +47,32 @@ const snapshot: DashSnapshot = {
       targets: [
         {
           name: 'site',
-          staging: {
-            _tag: 'Compared',
-            commit: 'abcdef1234567890',
-            onMain: false,
-            branches: ['feature'],
-            behind: 2,
-          },
-          productionFrom: 'ci',
+          deploys: [
+            {
+              environment: 'staging',
+              from: 'anywhere',
+              ref: {
+                _tag: 'Compared',
+                commit: 'abcdef1234567890',
+                onMain: false,
+                branches: ['feature'],
+                behind: 2,
+              },
+            },
+            {
+              environment: 'production',
+              from: 'ci',
+              live: {
+                version: '1.0.0',
+                commit: 'abcdef1234567890',
+                deployedAt: '2026-12-01T10:00:00.000Z',
+                by: 'someone',
+                run: 'https://ci.example/runs/1',
+                rollback: false,
+              },
+            },
+          ],
           dependsOn: [],
-          live: {
-            version: '1.0.0',
-            commit: 'abcdef1234567890',
-            deployedAt: '2026-12-01T10:00:00.000Z',
-            by: 'someone',
-            run: 'https://ci.example/runs/1',
-            rollback: false,
-          },
         },
       ],
     }),
@@ -78,32 +91,54 @@ const db = product({
   targets: [
     {
       name: 'migrations',
-      staging: { _tag: 'NotCompared', commit: '1111111aaaaaaa' },
+      deploys: [
+        {
+          environment: 'staging',
+          from: 'anywhere',
+          ref: { _tag: 'NotCompared', commit: '1111111aaaaaaa' },
+        },
+      ],
       dependsOn: [],
     },
     {
       name: 'functions',
-      staging: {
-        _tag: 'Compared',
-        commit: '2222222bbbbbbb',
-        onMain: true,
-        branches: ['main'],
-        behind: 0,
-      },
+      deploys: [
+        {
+          environment: 'staging',
+          from: 'anywhere',
+          ref: {
+            _tag: 'Compared',
+            commit: '2222222bbbbbbb',
+            onMain: true,
+            branches: ['main'],
+            behind: 0,
+          },
+        },
+      ],
       dependsOn: [],
     },
     {
       name: 'config',
-      staging: {
-        _tag: 'Compared',
-        commit: '3333333ccccccc',
-        onMain: true,
-        branches: ['main'],
-        behind: 4,
-      },
+      deploys: [
+        {
+          environment: 'staging',
+          from: 'anywhere',
+          ref: {
+            _tag: 'Compared',
+            commit: '3333333ccccccc',
+            onMain: true,
+            branches: ['main'],
+            behind: 4,
+          },
+        },
+      ],
       dependsOn: [],
     },
-    { name: 'email-templates', staging: { _tag: 'NoDeploy' }, dependsOn: [] },
+    {
+      name: 'email-templates',
+      deploys: [{ environment: 'staging', from: 'anywhere', ref: { _tag: 'NoDeploy' } }],
+      dependsOn: [],
+    },
   ],
 });
 
@@ -195,6 +230,47 @@ describe('renderDashBody', () => {
     );
     expect(detail).toContain(
       '<strong>email-templates</strong> <span class="dim">staging <span class="dim">none yet</span>',
+    );
+  });
+
+  it('gives each environment a column, in config order, and names it in the details', () => {
+    const html = renderDashBody({
+      ...snapshot,
+      environments: [{ name: 'dev', record: 'ref' }, ...snapshot.environments],
+      products: [
+        product({
+          id: 'app',
+          targets: [
+            {
+              name: 'client',
+              deploys: [
+                {
+                  environment: 'dev',
+                  from: 'anywhere',
+                  ref: {
+                    _tag: 'Compared',
+                    commit: '4444444ddddddd',
+                    onMain: true,
+                    branches: ['main'],
+                    behind: 0,
+                  },
+                },
+                { environment: 'production', from: 'anywhere' },
+              ],
+              dependsOn: [],
+            },
+          ],
+        }),
+      ],
+    });
+    expect(html).toContain(
+      '<thead><tr><th>Product</th><th>Version</th><th>Pending</th><th>Next</th><th>Dev</th><th>Staging</th><th>Production</th><th>Deploys</th></tr></thead>',
+    );
+    expect(cell(html, 'app', 'Dev')).toBe('<code>4444444</code> <span class="dim">main</span>');
+    expect(cell(html, 'app', 'Staging')).toBe('');
+    expect(cell(html, 'app', 'Production')).toBe('<span class="dim">—</span>');
+    expect(html).toContain(
+      '<strong>client</strong> <span class="dim">dev <code>4444444</code> <span class="dim">main</span>, production from anywhere · no production deploy recorded',
     );
   });
 });

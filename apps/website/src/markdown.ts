@@ -23,7 +23,7 @@ export interface RenderedPage {
 /** The README's pages, and where each of its `#anchor` links lands on the site. */
 export interface Docs {
   readonly pages: ReadonlyArray<DocPage>;
-  /** GitHub's anchor for every heading → its route on the site (`deploys/whats-on-staging`). */
+  /** GitHub's anchor for every heading → its route on the site (`deploys/deploy-refs`). */
   readonly anchors: ReadonlyMap<string, string>;
 }
 
@@ -108,7 +108,7 @@ const unescapeHtml = (html: string): string =>
 
 /**
  * Render one docs page with section ids prefixed by the page id
- * (`#deploys/whats-on-staging`), so every section has a link of its own, and
+ * (`#deploys/deploy-refs`), so every section has a link of its own, and
  * the README's `#anchor` links pointed at the page that now holds them.
  */
 export const renderPage = (page: DocPage, anchors: ReadonlyMap<string, string>): RenderedPage => {

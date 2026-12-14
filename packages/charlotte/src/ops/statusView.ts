@@ -1,10 +1,10 @@
 /**
  * `charlotte status` as text: products by group, with their labels, in aligned
- * columns. A product with several staging targets takes a line for each, under
- * the staging column.
+ * columns. A product with several deploy refs (each target in each environment
+ * kept by a ref) takes a line for each, under the last column.
  */
 import { groupProducts, OTHER_GROUP } from '../core/groups';
-import type { NextRelease, ProductStatus, TargetStaging } from './inspect';
+import type { NextRelease, ProductStatus, TargetRef } from './inspect';
 import { EMOJI, paint as paintText, type Style } from './style';
 
 /** A cell's text and how to colour it; widths count the text only. */
@@ -27,31 +27,31 @@ const next = (n: NextRelease): Cell => {
 const behindText = (behind: number, branch: string) =>
   behind === 0 ? '' : `, ${behind} behind ${branch}`;
 
-const staging = ({ target, staging: s }: TargetStaging, branch: string): Cell => {
+const deployRef = ({ environment, target, status: s }: TargetRef, branch: string): Cell => {
   switch (s._tag) {
     case 'NoDeploy':
-      return { text: `○ staging ${target}: no deploy yet`, style: 'dim' };
+      return { text: `○ ${environment} ${target}: no deploy yet`, style: 'dim' };
     case 'NotCompared':
       return {
-        text: `? staging ${target}: ${s.commit.slice(0, 7)}, not compared with ${branch}`,
+        text: `? ${environment} ${target}: ${s.commit.slice(0, 7)}, not compared with ${branch}`,
         style: 'yellow',
       };
     case 'Compared':
       return s.onMain
         ? {
-            text: `● staging ${target}: ${branch} ${s.commit.slice(0, 7)}${behindText(s.behind, branch)}`,
+            text: `● ${environment} ${target}: ${branch} ${s.commit.slice(0, 7)}${behindText(s.behind, branch)}`,
             style: 'green',
           }
         : {
-            text: `◆ staging ${target}: ${s.branches.join(', ') || 'no branch'} ${s.commit.slice(0, 7)}${behindText(s.behind, branch)}`,
+            text: `◆ ${environment} ${target}: ${s.branches.join(', ') || 'no branch'} ${s.commit.slice(0, 7)}${behindText(s.behind, branch)}`,
             style: 'cyan',
           };
   }
 };
 
-/** The product's line, then one more for each staging target after the first. */
+/** The product's line, then one more for each deploy ref after the first. */
 const productLines = (p: ProductStatus, branch: string): Cell[][] => {
-  const [first, ...rest] = (p.staging ?? []).map((s) => staging(s, branch));
+  const [first, ...rest] = (p.refs ?? []).map((r) => deployRef(r, branch));
   const head: Cell[] = [
     { text: p.name, style: 'bold' },
     { text: p.labels.join(' '), style: 'dim' },

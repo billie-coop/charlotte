@@ -71,6 +71,7 @@ jobs:
         uses: ./packages/charlotte/src/github/release
         with:
           product: charlotte
+          environment: production
           targets: npm docs
           dry-run: ${{ inputs.dry-run }}
           major: ${{ inputs.major }}

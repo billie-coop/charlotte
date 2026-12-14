@@ -1,10 +1,11 @@
 # charlotte's release, as a GitHub composite action: verify, cut the release
 # (version, changelog, change files used up), commit and tag it, push it,
-# publish the GitHub release and deploy it to its production targets.
+# publish the GitHub release and deploy it to its targets in one environment.
 #
 #   - uses: billie-coop/charlotte/packages/charlotte/src/github/release@v<version>
 #     with:
 #       product: my-package
+#       environment: production
 #       targets: npm docs
 #       dry-run: ${{ inputs.dry-run }}
 #
@@ -28,8 +29,12 @@ inputs:
   product:
     description: The product to release, as named in .charlotte/config.json
     required: true
+  environment:
+    description: The environment the targets deploy the release to, as declared in .charlotte/config.json; needed with targets
+    required: false
+    default: ''
   targets:
-    description: The production deploy targets to deploy the release to, in order, separated by spaces; none when empty
+    description: The deploy targets to deploy the release to, in order, separated by spaces; none when empty
     required: false
     default: ''
   dry-run:
@@ -78,6 +83,13 @@ runs:
   steps:
     # Inputs and expressions reach shell commands only through env, never
     # pasted into the script, so no input or ref can run as a command.
+    - name: Require an environment for the targets
+      if: ${{ inputs.targets != '' && inputs.environment == '' }}
+      shell: bash
+      run: |
+        echo "::error::targets deploy to an environment: set the environment input"
+        exit 1
+
     - name: Require the release branch
       if: ${{ inputs.dry-run != 'true' }}
       shell: bash
@@ -147,6 +159,7 @@ runs:
       env:
         CHARLOTTE: ${{ inputs.charlotte }}
         PRODUCT: ${{ inputs.product }}
+        ENVIRONMENT: ${{ inputs.environment }}
         TARGETS: ${{ inputs.targets }}
         GITHUB_TOKEN: ${{ inputs.token }}
         GH_TOKEN: ${{ inputs.token }}
@@ -154,7 +167,7 @@ runs:
         CHARLOTTE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         for TARGET in $TARGETS; do
-          $CHARLOTTE deploy "$PRODUCT" production --target "$TARGET" --dry-run --no-fetch
+          $CHARLOTTE deploy "$PRODUCT" "$ENVIRONMENT" --target "$TARGET" --dry-run --no-fetch
         done
 
     - name: Push the release commit and tag
@@ -179,6 +192,7 @@ runs:
       env:
         CHARLOTTE: ${{ inputs.charlotte }}
         PRODUCT: ${{ inputs.product }}
+        ENVIRONMENT: ${{ inputs.environment }}
         TARGETS: ${{ inputs.targets }}
         GITHUB_TOKEN: ${{ inputs.token }}
         GH_TOKEN: ${{ inputs.token }}
@@ -186,7 +200,7 @@ runs:
         CHARLOTTE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: |
         for TARGET in $TARGETS; do
-          echo "::group::Deploy $PRODUCT to $TARGET"
-          $CHARLOTTE deploy "$PRODUCT" production --target "$TARGET"
+          echo "::group::Deploy $PRODUCT to $ENVIRONMENT $TARGET"
+          $CHARLOTTE deploy "$PRODUCT" "$ENVIRONMENT" --target "$TARGET"
           echo "::endgroup::"
         done

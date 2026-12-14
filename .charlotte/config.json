@@ -1,4 +1,13 @@
 {
+  "environments": {
+    "production": {
+      "deploys": "release",
+      "record": "file",
+      "from": "ci",
+      "rollback": "redeploy",
+      "recordOnly": true
+    }
+  },
   "release": {
     "command": ["bun", "packages/charlotte/src/github/cli.ts", "release"],
     "dryRun": "command"

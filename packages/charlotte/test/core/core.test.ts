@@ -22,11 +22,13 @@ import {
 import { diffLines, newestTag } from '../../src/core/conditions';
 import { versionDrift } from '../../src/core/drift';
 import {
+  type DeployFacts,
   deployConfigProblems,
-  type ProductionFacts,
-  productionDecision,
+  deployDecision,
+  settingsFor,
   withRecord,
 } from '../../src/core/deploy';
+import { environments } from '../environments';
 import { matchesAny } from '../../src/core/glob';
 import { sameIgnoringKeys } from '../../src/core/ignore';
 import { groupProducts } from '../../src/core/groups';
@@ -732,6 +734,7 @@ describe('deploy config', () => {
 
   it('names unknown dependencies, targets without a step, and bad versions', () => {
     const problems = deployConfigProblems({
+      environments,
       products: {
         a: site({ web: { staging: step, dependsOn: [{ product: 'nope' }] } }),
         b: site({ web: {} }),
@@ -746,7 +749,7 @@ describe('deploy config', () => {
     } as never);
     expect(problems).toEqual([
       'a web depends on "nope", which is not a product',
-      'b web: a deploy target needs staging, production or both',
+      'b web: a deploy target needs a step for an environment (staging or production)',
       'c web depends on d deploys x, y: name one with --target',
       'c web: atLeast "one" is not a SemVer version',
     ]);
@@ -754,6 +757,7 @@ describe('deploy config', () => {
 
   it('checks dependencies on its own targets and match templates', () => {
     const problems = deployConfigProblems({
+      environments,
       products: {
         a: site({
           update: {
@@ -767,6 +771,7 @@ describe('deploy config', () => {
     expect(problems).toEqual(['a update: a dependency on another of its own targets names it']);
     expect(
       deployConfigProblems({
+        environments,
         products: {
           a: site({
             update: {
@@ -780,6 +785,7 @@ describe('deploy config', () => {
     ).toEqual(['a update: {sdk} in match "{sdk}" is not a version placeholder']);
     expect(
       deployConfigProblems({
+        environments,
         products: {
           a: site({
             update: {
@@ -862,6 +868,95 @@ describe('deploy config', () => {
     ]);
   });
 
+  it('needs environments once a product deploys, each named and each behaviour consistent', () => {
+    expect(
+      deployConfigProblems({ products: { a: site({ web: { staging: step } }) } } as never),
+    ).toEqual([
+      'products deploy, but the config declares no environments: add "environments" (see Deploys in the docs)',
+    ]);
+    expect(deployConfigProblems({ products: { a: site({}) } } as never)).toEqual([]);
+    expect(
+      deployConfigProblems({
+        environments: {
+          Dev: { deploys: 'any-commit', record: 'ref', from: 'anywhere' },
+          preview: { deploys: 'any-commit', record: 'ref', from: 'anywhere', rollback: 'redeploy' },
+          beta: { deploys: 'release', record: 'ref', from: 'ci', recordOnly: true },
+          data: { deploys: 'main', record: 'ref', from: 'ci', checkDependencies: true },
+        },
+        products: {},
+      } as never),
+    ).toEqual([
+      'environment "Dev": a name is lower-case letters, digits and dashes, starting with a letter or digit',
+      'environment preview: rollback is for an environment that deploys releases',
+      'environment beta deploys releases, so it needs rollback',
+      'environment beta: recordOnly needs record "file"',
+      'environment data: checkDependencies needs record "file"',
+    ]);
+  });
+
+  it('refuses a step under an undeclared environment, and checks each step’s overrides', () => {
+    expect(
+      deployConfigProblems({
+        environments: {
+          ...environments,
+          data: { deploys: 'main', record: 'file', from: 'ci' },
+        },
+        products: {
+          a: site({
+            web: { stagin: step, staging: { ...step, rollback: 'refuse' } },
+            feeds: {
+              data: { ...step, deploys: 'release' },
+              production: { ...step, deploys: 'main' },
+            },
+          }),
+        },
+      } as never),
+    ).toEqual([
+      'a web: "stagin" is not an environment; the config declares staging, production or data',
+      'a web staging: rollback is for a step that deploys releases',
+      'a feeds data deploys releases, so it needs rollback',
+    ]);
+  });
+
+  it('needs each dependency to deploy to every environment that checks it', () => {
+    expect(
+      deployConfigProblems({
+        environments,
+        products: {
+          a: site({
+            web: { staging: step, production: step, dependsOn: [{ product: 'b' }] },
+          }),
+          b: site({ db: { staging: step } }),
+        },
+      } as never),
+    ).toEqual(['a web depends on b, which has no production deploy']);
+  });
+
+  it('merges a step’s overrides over its environment', () => {
+    expect(settingsFor(environments.production, { ...step, from: 'anywhere' })).toEqual({
+      deploys: 'release',
+      record: 'file',
+      from: 'anywhere',
+      rollback: 'redeploy',
+      recordOnly: true,
+      checkDependencies: true,
+    });
+    expect(settingsFor(environments.production, { ...step, deploys: 'main' })).toEqual({
+      deploys: 'main',
+      record: 'file',
+      from: 'ci',
+      recordOnly: true,
+      checkDependencies: true,
+    });
+    expect(settingsFor(environments.staging, step)).toEqual({
+      deploys: 'any-commit',
+      record: 'ref',
+      from: 'anywhere',
+      recordOnly: false,
+      checkDependencies: false,
+    });
+  });
+
   it('keeps other targets when recording one', () => {
     const record = {
       version: '1.0.0',
@@ -871,17 +966,43 @@ describe('deploy config', () => {
       by: 'me',
       rollback: false,
     };
-    const first = withRecord({ file: undefined, product: 'a', target: 'update', record });
-    const second = withRecord({ file: first, product: 'a', target: 'stores', record });
-    expect(Object.keys(second.targets)).toEqual(['update', 'stores']);
+    const first = withRecord({
+      file: undefined,
+      product: 'a',
+      target: 'update',
+      environment: 'production',
+      record,
+    });
+    const second = withRecord({
+      file: first,
+      product: 'a',
+      target: 'stores',
+      environment: 'production',
+      record,
+    });
+    const third = withRecord({
+      file: second,
+      product: 'a',
+      target: 'stores',
+      environment: 'beta',
+      record,
+    });
+    expect(Object.keys(third.targets)).toEqual(['update', 'stores']);
+    expect(Object.keys(third.targets.stores ?? {})).toEqual(['production', 'beta']);
   });
 });
 
-describe('productionDecision with pre-releases', () => {
-  const facts = (overrides: Partial<ProductionFacts>): ProductionFacts => ({
+describe('deployDecision with pre-releases', () => {
+  const facts = (overrides: Partial<DeployFacts>): DeployFacts => ({
     id: 'a',
+    environment: 'production',
+    settings: settingsFor(environments.production, {
+      adapter: 'command',
+      command: ['true'],
+      from: 'anywhere',
+    }),
     tagPrefix: 'a-v',
-    target: { production: { adapter: 'command', command: ['true'], from: 'anywhere' } },
+    dependsOn: [],
     head: 'h',
     mainHead: 'h',
     tagsAtHead: [],
@@ -901,33 +1022,50 @@ describe('productionDecision with pre-releases', () => {
   });
 
   it('takes the full release as newer than its pre-releases', () => {
-    expect(productionDecision(facts({ tagsAtHead: ['a-v0.2.0'] }))).toMatchObject({
+    expect(deployDecision(facts({ tagsAtHead: ['a-v0.2.0'] }))).toMatchObject({
       _tag: 'Deploy',
       version: '0.2.0',
     });
-    expect(productionDecision(facts({ tagsAtHead: ['a-v0.2.0-rc.10'] }))._tag).toBe('Refused');
-    expect(
-      productionDecision(facts({ tagsAtHead: ['a-v0.2.0-rc.10'], rollback: true })),
-    ).toMatchObject({ _tag: 'Deploy', version: '0.2.0-rc.10' });
+    expect(deployDecision(facts({ tagsAtHead: ['a-v0.2.0-rc.10'] }))._tag).toBe('Refused');
+    expect(deployDecision(facts({ tagsAtHead: ['a-v0.2.0-rc.10'], rollback: true }))).toMatchObject(
+      { _tag: 'Deploy', version: '0.2.0-rc.10' },
+    );
   });
 
   it('deploys a pre-release that is the newest tag', () => {
     expect(
-      productionDecision(
+      deployDecision(
         facts({ tagsAtHead: ['a-v0.3.0-alpha.0'], productTags: ['a-v0.2.0', 'a-v0.3.0-alpha.0'] }),
       ),
     ).toMatchObject({ _tag: 'Deploy', version: '0.3.0-alpha.0' });
   });
 
+  it('checks nothing for a deploy of any commit unless the environment limits where it runs', () => {
+    const anyCommit = (from: 'anywhere' | 'ci', inCi: boolean) =>
+      deployDecision(
+        facts({
+          environment: 'dev',
+          settings: settingsFor(
+            { deploys: 'any-commit', record: 'ref', from },
+            { adapter: 'command', command: ['true'] },
+          ),
+          inCi,
+        }),
+      );
+    expect(anyCommit('anywhere', false)).toEqual({ _tag: 'Deploy', checks: [] });
+    expect(anyCommit('ci', true)).toMatchObject({ _tag: 'Deploy', checks: [{ name: 'from' }] });
+    expect(anyCommit('ci', false)).toMatchObject({
+      _tag: 'Refused',
+      reasons: ['a deploys to dev only from CI'],
+    });
+  });
+
   it('compares atLeast by precedence', () => {
     const needing = (atLeast: string, version: string) =>
-      productionDecision(
+      deployDecision(
         facts({
           tagsAtHead: ['a-v0.2.0'],
-          target: {
-            production: { adapter: 'command', command: ['true'], from: 'anywhere' },
-            dependsOn: [{ product: 'b', atLeast }],
-          },
+          dependsOn: [{ product: 'b', atLeast }],
           dependencies: [live(version)],
         }),
       )._tag;

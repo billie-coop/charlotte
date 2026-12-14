@@ -9,9 +9,11 @@ import { gitRepoLayer } from '../../src/adapters/git';
 import { commandDeployerLayer } from '../../src/adapters/commandDeployer';
 import { forgeLayer, remoteWebUrl } from '../../src/adapters/forge';
 import { dashSnapshot } from '../../src/ops/dash';
+import { environments } from '../environments';
 
 const command = { adapter: 'command', command: ['true'] };
 const config = {
+  environments,
   products: {
     site: {
       name: 'Demo Site',
@@ -103,8 +105,12 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe('dashSnapshot', () => {
   it('reads versions, pending change files, deploy targets and what is live', async () => {
     write('.charlotte/changes/a.md', '---\nsite: minor\nlib: none\n---\nA new page.\n');
-    const { products, labels } = await snapshot();
+    const { products, labels, environments: columns } = await snapshot();
     expect(labels).toEqual(['launched', 'web', 'brewing']);
+    expect(columns).toEqual([
+      { name: 'staging', record: 'ref' },
+      { name: 'production', record: 'file' },
+    ]);
     expect(products.map((p) => p.id)).toEqual(['site', 'lib']);
     expect(products[0]).toMatchObject({
       name: 'Demo Site',
@@ -115,19 +121,37 @@ describe('dashSnapshot', () => {
       next: { _tag: 'Release', version: '1.3.0', bump: 'minor' },
       unchecked: false,
       targets: [
-        { name: 'site', staging: { _tag: 'NoDeploy' }, productionFrom: 'ci', live: record },
+        {
+          name: 'site',
+          deploys: [
+            { environment: 'staging', from: 'anywhere', ref: { _tag: 'NoDeploy' } },
+            { environment: 'production', from: 'ci', live: record },
+          ],
+        },
       ],
       problems: [],
     });
     expect(products[1]).toMatchObject({
       next: { _tag: 'Nothing' },
       targets: [
-        { name: 'docs', staging: { _tag: 'NoDeploy' }, dependsOn: ['site ≥ 1.0.0'] },
-        { name: 'migrations', productionFrom: 'anywhere', dependsOn: [] },
-        { name: 'functions', staging: { _tag: 'NoDeploy' }, dependsOn: ['migrations'] },
+        {
+          name: 'docs',
+          deploys: [{ environment: 'staging', from: 'anywhere', ref: { _tag: 'NoDeploy' } }],
+          dependsOn: ['site ≥ 1.0.0'],
+        },
+        {
+          name: 'migrations',
+          deploys: [{ environment: 'production', from: 'anywhere' }],
+          dependsOn: [],
+        },
+        {
+          name: 'functions',
+          deploys: [{ environment: 'staging', from: 'anywhere', ref: { _tag: 'NoDeploy' } }],
+          dependsOn: ['migrations'],
+        },
       ],
     });
-    expect(products[1]?.targets[0]?.live).toBeUndefined();
+    expect(products[1]?.targets[1]?.deploys[0]?.live).toBeUndefined();
     // Only the dependency on another product is a link; functions → migrations stays a target's.
     expect(products[1]?.needs).toEqual([
       { product: 'site', deploys: [{ from: 'docs' }], releaseAfter: false },
@@ -183,14 +207,14 @@ describe('dashSnapshot', () => {
     // lib has no target named site, so this ref is nobody's.
     git('update-ref', 'refs/deploys/staging/lib/site', deployed);
     const { products } = await snapshot();
-    expect(products[0]?.targets[0]?.staging).toEqual({
+    expect(products[0]?.targets[0]?.deploys[0]?.ref).toEqual({
       _tag: 'Compared',
       commit: deployed,
       onMain: true,
       branches: ['main'],
       behind: 1,
     });
-    expect(products[1]?.targets[0]?.staging).toEqual({ _tag: 'NoDeploy' });
+    expect(products[1]?.targets[0]?.deploys[0]?.ref).toEqual({ _tag: 'NoDeploy' });
   });
 
   it('reports a product it cannot read without failing the rest', async () => {

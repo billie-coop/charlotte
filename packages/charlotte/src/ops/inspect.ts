@@ -1,6 +1,14 @@
 /** `status`, `check` and `add`: what's pending, whether a branch is ready, and writing a change file. */
 import { Effect, Option } from 'effect';
-import { CHANGES_DIR, nameOf, type Product, STAGING_REFS, tagPrefixOf } from '../config';
+import {
+  type CharlotteConfig,
+  CHANGES_DIR,
+  DEPLOY_REFS,
+  nameOf,
+  type Product,
+  stepOf,
+  tagPrefixOf,
+} from '../config';
 import {
   type ChangeFile,
   type ChangeKind,
@@ -25,8 +33,8 @@ export type NextRelease =
   | { readonly _tag: 'Refused'; readonly reason: string }
   | { readonly _tag: 'Nothing' };
 
-/** Where the staging commit sits against the main branch on the remote. */
-export type StagingStatus =
+/** Where a deploy ref's commit sits against the main branch on the remote. */
+export type RefStatus =
   | { readonly _tag: 'NoDeploy' }
   | { readonly _tag: 'NotCompared'; readonly commit: string }
   | {
@@ -40,10 +48,11 @@ export type StagingStatus =
       readonly behind: number;
     };
 
-/** One deploy target's staging. */
-export interface TargetStaging {
+/** What one deploy target's ref in one environment (`record: "ref"`) points at. */
+export interface TargetRef {
+  readonly environment: string;
   readonly target: string;
-  readonly staging: StagingStatus;
+  readonly status: RefStatus;
 }
 
 export interface ProductStatus {
@@ -55,15 +64,15 @@ export interface ProductStatus {
   readonly pending: number;
   /** From the change files and `minimumBump`; bump conditions are left to `version` and `check`. */
   readonly next: NextRelease;
-  /** Each target with a staging deploy, in config order; left out when there's none. */
-  readonly staging?: readonly TargetStaging[];
+  /** Each target's ref in each environment kept by a ref, by environment then target in config order; left out when there's none. */
+  readonly refs?: readonly TargetRef[];
   /** The version file disagrees with the newest release tag (`versionDrift`). */
   readonly drift?: string;
 }
 
-const noDeploy: StagingStatus = { _tag: 'NoDeploy' };
+const noDeploy: RefStatus = { _tag: 'NoDeploy' };
 
-export const stagingOf = Effect.fnUntraced(function* (options: {
+export const refStatusOf = Effect.fnUntraced(function* (options: {
   readonly commit: string | undefined;
   readonly main: string;
   readonly remote: string;
@@ -75,8 +84,8 @@ export const stagingOf = Effect.fnUntraced(function* (options: {
     .compare({ commit, base: options.main, remote: options.remote })
     .pipe(Effect.option);
   return Option.match(compared, {
-    onNone: (): StagingStatus => ({ _tag: 'NotCompared', commit }),
-    onSome: ({ behind, branches }): StagingStatus => ({
+    onNone: (): RefStatus => ({ _tag: 'NotCompared', commit }),
+    onSome: ({ behind, branches }): RefStatus => ({
       _tag: 'Compared',
       commit,
       onMain: branches.includes(options.branch),
@@ -86,27 +95,35 @@ export const stagingOf = Effect.fnUntraced(function* (options: {
   });
 });
 
-/** Each of the product's staging targets, from the local copies of its refs (`refsUnder(STAGING_REFS)`). */
-export const stagingByTarget = Effect.fnUntraced(function* (options: {
+/**
+ * The product's deploy refs: each environment kept by a ref, then each target
+ * with a step there, from the local copies of the refs (`refsUnder(DEPLOY_REFS)`).
+ */
+export const refsByTarget = Effect.fnUntraced(function* (options: {
+  readonly config: CharlotteConfig;
   readonly id: string;
   readonly product: Product;
-  readonly staged: ReadonlyMap<string, string>;
+  readonly refs: ReadonlyMap<string, string>;
   readonly main: string;
   readonly remote: string;
   readonly branch: string;
 }) {
-  const out: TargetStaging[] = [];
-  for (const [target, step] of Object.entries(options.product.deploy ?? {})) {
-    if (!step.staging) continue;
-    out.push({
-      target,
-      staging: yield* stagingOf({
-        commit: options.staged.get(`${options.id}/${target}`),
-        main: options.main,
-        remote: options.remote,
-        branch: options.branch,
-      }),
-    });
+  const out: TargetRef[] = [];
+  for (const [environment, env] of Object.entries(options.config.environments ?? {})) {
+    if (env.record !== 'ref') continue;
+    for (const [target, deployTarget] of Object.entries(options.product.deploy ?? {})) {
+      if (!stepOf(deployTarget, environment)) continue;
+      out.push({
+        environment,
+        target,
+        status: yield* refStatusOf({
+          commit: options.refs.get(`${environment}/${options.id}/${target}`),
+          main: options.main,
+          remote: options.remote,
+          branch: options.branch,
+        }),
+      });
+    }
   }
   return out;
 });
@@ -130,7 +147,7 @@ export const status = Effect.fn('Charlotte.status')(function* (options: {
       )
     : { main: local, problem: undefined };
   const lastFetched = yield* repo.lastFetched;
-  const staged = yield* repo.refsUnder(STAGING_REFS);
+  const refs = yield* repo.refsUnder(DEPLOY_REFS);
   const changes: ChangeFile[] = (yield* readChanges()).flatMap((r) =>
     r._tag === 'Parsed' ? [r.change] : [],
   );
@@ -153,10 +170,11 @@ export const status = Effect.fn('Charlotte.status')(function* (options: {
       conditions: [],
       allowMajor: true,
     });
-    const staging = yield* stagingByTarget({
+    const deployRefs = yield* refsByTarget({
+      config,
       id,
       product,
-      staged,
+      refs,
       main: fetched.main,
       remote: options.remote,
       branch: options.branch,
@@ -174,7 +192,7 @@ export const status = Effect.fn('Charlotte.status')(function* (options: {
           : decision._tag === 'Refused'
             ? { _tag: 'Refused', reason: decision.reasons[0] ?? '' }
             : { _tag: 'Nothing' },
-      ...(staging.length > 0 ? { staging } : {}),
+      ...(deployRefs.length > 0 ? { refs: deployRefs } : {}),
       ...(drift ? { drift } : {}),
     });
   }

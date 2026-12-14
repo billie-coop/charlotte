@@ -2,26 +2,64 @@
  * The deploy rules and the record of what's live, as pure functions over what
  * the ports found.
  *
- * Production deploys only from the product's newest release tag; an older tag
- * only as a rollback. Staging deploys anything, identified by its commit. The
- * record holds production only: the last successful deploy of each target.
+ * Each environment names its rules (`Environment` in the config): what it may
+ * deploy (any commit, a release tag, or main's newest commit), where from,
+ * whether it rolls back, and whether it checks dependencies. The record file
+ * holds, for each target and environment with `record: "file"`, the last
+ * successful deploy.
  */
 import { Schema } from 'effect';
-import type { CharlotteConfig, DeployTarget, Product } from '../config';
+import {
+  type CharlotteConfig,
+  type DeployStep,
+  type DeployTarget,
+  ENVIRONMENT_NAME,
+  type Environment,
+  type Product,
+  stepOf,
+  stepsOf,
+} from '../config';
 import { compareVersions, formatVersion, parseVersion, type Version } from './semver';
 import { placeholdersOf, renderTemplate, VERSION_PLACEHOLDERS, versionValues } from './template';
 
 /** Made from a product's own stages, so they mean nothing compared across products. */
 const STAGE_PLACEHOLDERS: readonly string[] = ['preStage', 'preNumber'];
 
-export const ENVIRONMENTS = ['staging', 'production'] as const;
-export type Environment = (typeof ENVIRONMENTS)[number];
-export const isEnvironment = (value: string): value is Environment =>
-  ENVIRONMENTS.some((e) => e === value);
+/** An environment's rules for one step: the step's overrides over the environment's own. */
+export interface DeploySettings {
+  readonly deploys: Environment['deploys'];
+  readonly record: Environment['record'];
+  readonly from: Environment['from'];
+  /** Set when `deploys` is `release`. */
+  readonly rollback?: 'redeploy' | 'refuse';
+  readonly recordOnly: boolean;
+  readonly checkDependencies: boolean;
+}
+
+export const settingsFor = (environment: Environment, step: DeployStep): DeploySettings => {
+  const deploys = step.deploys ?? environment.deploys;
+  const rollback = step.rollback ?? environment.rollback;
+  return {
+    deploys,
+    record: environment.record,
+    from: step.from ?? environment.from,
+    ...(deploys === 'release' && rollback ? { rollback } : {}),
+    recordOnly: environment.recordOnly ?? false,
+    checkDependencies: environment.checkDependencies ?? false,
+  };
+};
+
+/** "dev, staging or production". */
+export const environmentList = (config: CharlotteConfig): string => {
+  const names = Object.keys(config.environments ?? {});
+  return names.length <= 1
+    ? (names[0] ?? 'none')
+    : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
+};
 
 const NonEmpty = Schema.String.check(Schema.isNonEmpty());
 
-/** One successful production deploy. Field names follow GitHub Deployments and CDEvents. */
+/** One successful deploy to an environment with `record: "file"`. Field names follow GitHub Deployments and CDEvents. */
 export const DeployRecord = Schema.Struct({
   /** Left out for a deploy identified by its commit. */
   version: Schema.optionalKey(NonEmpty),
@@ -44,10 +82,8 @@ export type DeployRecord = typeof DeployRecord.Type;
 export const DeployFile = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   product: NonEmpty,
-  targets: Schema.Record(
-    Schema.String,
-    Schema.Struct({ production: Schema.optionalKey(DeployRecord) }),
-  ),
+  /** By target, then by environment. */
+  targets: Schema.Record(Schema.String, Schema.Record(Schema.String, DeployRecord)),
 });
 export type DeployFile = typeof DeployFile.Type;
 
@@ -65,13 +101,17 @@ export const withRecord = (options: {
   readonly file: DeployFile | undefined;
   readonly product: string;
   readonly target: string;
+  readonly environment: string;
   readonly record: DeployRecord;
 }): DeployFile => ({
   schemaVersion: 1,
   product: options.product,
   targets: {
     ...options.file?.targets,
-    [options.target]: { ...options.file?.targets[options.target], production: options.record },
+    [options.target]: {
+      ...options.file?.targets[options.target],
+      [options.environment]: options.record,
+    },
   },
 });
 
@@ -93,13 +133,55 @@ export const resolveTarget = (options: {
   return { name, target };
 };
 
-/** Problems with the `deploy` sections of a config, for the loader. */
+/** Problems with the `environments` and `deploy` sections of a config, for the loader. */
 export const deployConfigProblems = (config: CharlotteConfig): string[] => {
   const problems: string[] = [];
+  const environments = config.environments ?? {};
+  for (const [name, env] of Object.entries(environments)) {
+    if (!ENVIRONMENT_NAME.test(name))
+      problems.push(
+        `environment "${name}": a name is lower-case letters, digits and dashes, starting with a letter or digit`,
+      );
+    if (env.deploys === 'release' && env.rollback === undefined)
+      problems.push(`environment ${name} deploys releases, so it needs rollback`);
+    if (env.deploys !== 'release' && env.rollback !== undefined)
+      problems.push(`environment ${name}: rollback is for an environment that deploys releases`);
+    if (env.record !== 'file' && env.recordOnly)
+      problems.push(`environment ${name}: recordOnly needs record "file"`);
+    if (env.record !== 'file' && env.checkDependencies)
+      problems.push(`environment ${name}: checkDependencies needs record "file"`);
+  }
+  const deploying = Object.values(config.products).some(
+    (p) => Object.keys(p.deploy ?? {}).length > 0,
+  );
+  if (deploying && config.environments === undefined) {
+    problems.push(
+      'products deploy, but the config declares no environments: add "environments" (see Deploys in the docs)',
+    );
+    return problems;
+  }
+  const declared = environmentList(config);
   for (const [id, product] of Object.entries(config.products)) {
     for (const [name, target] of Object.entries(product.deploy ?? {})) {
-      if (!target.staging && !target.production)
-        problems.push(`${id} ${name}: a deploy target needs staging, production or both`);
+      const steps = stepsOf(target);
+      if (steps.length === 0)
+        problems.push(
+          `${id} ${name}: a deploy target needs a step for an environment (${declared})`,
+        );
+      for (const [envName, step] of steps) {
+        const env = environments[envName];
+        if (!env) {
+          problems.push(
+            `${id} ${name}: "${envName}" is not an environment; the config declares ${declared}`,
+          );
+          continue;
+        }
+        const deploys = step.deploys ?? env.deploys;
+        if (deploys === 'release' && (step.rollback ?? env.rollback) === undefined)
+          problems.push(`${id} ${name} ${envName} deploys releases, so it needs rollback`);
+        if (deploys !== 'release' && step.rollback !== undefined)
+          problems.push(`${id} ${name} ${envName}: rollback is for a step that deploys releases`);
+      }
       for (const dep of target.dependsOn ?? []) {
         const depId = dep.product ?? id;
         if (dep.product === undefined && (dep.target === undefined || dep.target === name)) {
@@ -113,13 +195,17 @@ export const deployConfigProblems = (config: CharlotteConfig): string[] => {
         }
         const resolved = resolveTarget({ id: depId, product: other, target: dep.target });
         if ('refused' in resolved) problems.push(`${id} ${name} depends on ${resolved.refused}`);
-        else if (!resolved.target.production)
-          problems.push(`${id} ${name} depends on ${depId}, which has no production deploy`);
         if (dep.atLeast !== undefined && parseVersion(dep.atLeast) === undefined)
           problems.push(`${id} ${name}: atLeast "${dep.atLeast}" is not a SemVer version`);
+        for (const [envName, step] of steps) {
+          const env = environments[envName];
+          if (!env?.checkDependencies) continue;
+          if ('target' in resolved && !stepOf(resolved.target, envName))
+            problems.push(`${id} ${name} depends on ${depId}, which has no ${envName} deploy`);
+          if (dep.match !== undefined && (step.deploys ?? env.deploys) !== 'release')
+            problems.push(`${id} ${name}: match needs a deploy of a release tag in ${envName}`);
+        }
         if (dep.match !== undefined) {
-          if (target.production?.identity === 'commit')
-            problems.push(`${id} ${name}: match needs a deploy identified by its tag`);
           for (const placeholder of placeholdersOf(dep.match))
             if (!VERSION_PLACEHOLDERS.includes(placeholder))
               problems.push(
@@ -136,13 +222,15 @@ export const deployConfigProblems = (config: CharlotteConfig): string[] => {
   return problems;
 };
 
-export interface ProductionFacts {
+export interface DeployFacts {
   readonly id: string;
+  readonly environment: string;
+  readonly settings: DeploySettings;
   readonly tagPrefix: string;
-  readonly target: DeployTarget;
-  /** The commit being deployed, and the tip of the main branch. */
+  readonly dependsOn: DeployTarget['dependsOn'];
+  /** The commit being deployed, and the tip of the main branch (when it was needed). */
   readonly head: string;
-  readonly mainHead: string;
+  readonly mainHead: string | undefined;
   /** This product's tags on the commit being deployed. */
   readonly tagsAtHead: readonly string[];
   /** Every tag of this product. */
@@ -151,11 +239,11 @@ export interface ProductionFacts {
   readonly rollback: boolean;
   /** Record what's already live without running the command (adopting charlotte): `from` doesn't apply. */
   readonly recordOnly?: boolean;
-  /** The live production record of each `dependsOn`, in order; `undefined` when none. */
+  /** Each `dependsOn`'s record in this environment, in order; `undefined` when none. */
   readonly dependencies: readonly (DeployRecord | undefined)[];
 }
 
-/** One rule a production deploy was checked against, and how it came out. */
+/** One rule a deploy was checked against, and how it came out. */
 export interface DeployCheck {
   readonly name: string;
   readonly ok: boolean;
@@ -163,7 +251,7 @@ export interface DeployCheck {
   readonly detail: string;
 }
 
-export type ProductionDecision =
+export type DeployDecision =
   | {
       readonly _tag: 'Refused';
       readonly reasons: readonly string[];
@@ -187,14 +275,19 @@ const rendered = (template: string, version: Version): string | undefined => {
 const pass = (name: string, detail: string): DeployCheck => ({ name, ok: true, detail });
 const fail = (name: string, detail: string): DeployCheck => ({ name, ok: false, detail });
 
-/** Each dependency checked against what's live in production. */
-const dependencyChecks = (facts: ProductionFacts, deploying: Version | undefined): DeployCheck[] =>
-  (facts.target.dependsOn ?? []).flatMap((dep, i) => {
+/** Each dependency checked against what's live in the same environment. */
+const dependencyChecks = (facts: DeployFacts, deploying: Version | undefined): DeployCheck[] =>
+  (facts.settings.checkDependencies ? (facts.dependsOn ?? []) : []).flatMap((dep, i) => {
     const live = facts.dependencies[i];
     const product = dep.product ?? facts.id;
     const name = dep.target ? `${product} ${dep.target}` : product;
     if (!live)
-      return [fail(name, `needs ${name} live in production first; it has no production record`)];
+      return [
+        fail(
+          name,
+          `needs ${name} live in ${facts.environment} first; it has no ${facts.environment} record`,
+        ),
+      ];
     const have = live.version === undefined ? undefined : parseVersion(live.version);
     const liveText = live.version ?? 'an untagged commit';
     const checks: DeployCheck[] = [];
@@ -205,7 +298,7 @@ const dependencyChecks = (facts: ProductionFacts, deploying: Version | undefined
           ? pass(name, `${liveText} live, needs ${dep.atLeast} or newer`)
           : fail(
               name,
-              `needs ${name} at ${dep.atLeast} or newer in production; ${liveText} is live`,
+              `needs ${name} at ${dep.atLeast} or newer in ${facts.environment}; ${liveText} is live`,
             ),
       );
     if (dep.match !== undefined) {
@@ -215,7 +308,7 @@ const dependencyChecks = (facts: ProductionFacts, deploying: Version | undefined
           ? pass(name, `${liveText} live, matches ${wanted} (${dep.match})`)
           : fail(
               name,
-              `needs ${name} live at ${wanted ?? dep.match} (${dep.match}) in production; ${liveText} is live`,
+              `needs ${name} live at ${wanted ?? dep.match} (${dep.match}) in ${facts.environment}; ${liveText} is live`,
             ),
       );
     }
@@ -225,37 +318,46 @@ const dependencyChecks = (facts: ProductionFacts, deploying: Version | undefined
 const decided = (
   checks: readonly DeployCheck[],
   deploying: { readonly tag?: string; readonly version?: string } = {},
-): ProductionDecision => {
+): DeployDecision => {
   const reasons = checks.filter((c) => !c.ok).map((c) => c.detail);
   return reasons.length > 0
     ? { _tag: 'Refused', reasons, checks }
     : { _tag: 'Deploy', ...deploying, checks };
 };
 
-/** The tag and version a production deploy would ship, or why it can't, with every check made. */
-export const productionDecision = (facts: ProductionFacts): ProductionDecision => {
-  const step = facts.target.production;
-  if (!step) return decided([fail('production', `${facts.id} has no production deploy here`)]);
+/**
+ * What a deploy would ship (for a release, its tag and version), or why it
+ * can't, with every check made. A deploy of any commit with nothing to check
+ * has no checks.
+ */
+export const deployDecision = (facts: DeployFacts): DeployDecision => {
+  const { settings, environment } = facts;
+  const anyCommit = settings.deploys === 'any-commit';
   const from = facts.recordOnly
     ? pass('from', 'record only: nothing runs')
-    : step.from === 'ci'
+    : settings.from === 'ci'
       ? facts.inCi
         ? pass('from', 'CI only; running in CI')
-        : fail('from', `${facts.id} deploys to production only from CI`)
+        : fail('from', `${facts.id} deploys to ${environment} only from CI`)
       : pass('from', 'anywhere');
-  if (!from.ok) return decided([from]);
+  // A deploy of any commit shows `from` only when it limits something.
+  const fromChecks = anyCommit && settings.from === 'anywhere' && !facts.recordOnly ? [] : [from];
+  if (!from.ok) return decided(fromChecks);
 
-  if (step.identity === 'commit') {
+  if (anyCommit) return decided([...fromChecks, ...dependencyChecks(facts, undefined)]);
+
+  if (settings.deploys === 'main') {
+    const mainHead = facts.mainHead ?? '';
     return decided([
       from,
       facts.rollback
         ? fail('rollback', `${facts.id} deploys main's newest commit; it has no rollback`)
         : pass('rollback', 'no'),
-      facts.head === facts.mainHead
+      facts.head === mainHead
         ? pass('main', `this commit is the newest main`)
         : fail(
             'main',
-            `${facts.id} deploys to production only from the newest main (${facts.mainHead.slice(0, 12)})`,
+            `${facts.id} deploys to ${environment} only from the newest main (${mainHead.slice(0, 12)})`,
           ),
       ...dependencyChecks(facts, undefined),
     ]);
@@ -269,7 +371,7 @@ export const productionDecision = (facts: ProductionFacts): ProductionDecision =
       from,
       fail(
         'release tag',
-        `production deploys only from a release tag (${facts.tagPrefix}<version>); this commit has none`,
+        `${environment} deploys only from a release tag (${facts.tagPrefix}<version>); this commit has none`,
       ),
     ]);
 
@@ -280,7 +382,7 @@ export const productionDecision = (facts: ProductionFacts): ProductionDecision =
   const newestTag = `${facts.tagPrefix}${formatVersion(newest)}`;
   const isNewest = compareVersions(tagged.version, newest) === 0;
   const release = facts.rollback
-    ? step.rollback === 'refuse'
+    ? settings.rollback !== 'redeploy'
       ? fail('rollback', `${facts.id} can’t roll back`)
       : isNewest
         ? fail('rollback', `${tagged.tag} is the newest release; --rollback is for an older one`)

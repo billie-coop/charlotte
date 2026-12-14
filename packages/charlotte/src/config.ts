@@ -105,8 +105,63 @@ const OutputChangedCondition = Schema.Struct({
 export const BumpCondition = Schema.Union([ExitCodeCondition, OutputChangedCondition]);
 export type BumpCondition = typeof BumpCondition.Type;
 
-/** A deploy step: run from the repository root, it deploys the checked-out code and exits 0 on success. */
-const CommandDeploy = Schema.Struct({
+/** What an environment may deploy. */
+export const Deploys = Schema.Literals(['any-commit', 'release', 'main']);
+/** Where a deploy may run from. */
+const From = Schema.Literals(['anywhere', 'ci']);
+/** Whether `--rollback` may deploy an older release tag. */
+const Rollback = Schema.Literals(['redeploy', 'refuse']);
+
+/** A name for an environment: lower case, so it is safe in a git ref. */
+export const ENVIRONMENT_NAME = /^[a-z0-9][a-z0-9-]*$/;
+
+/**
+ * An environment a deploy goes to (`dev`, `staging`, `production`), and how it
+ * behaves. Every behaviour is named here: nothing follows from the name.
+ */
+export const Environment = Schema.Struct({
+  /**
+   * What may be deployed. `any-commit`: whatever is checked out, a branch too.
+   * `release`: only the product's newest release tag, or an older one with
+   * `--rollback`. `main`: only the newest commit on the main branch, for data
+   * that changes between releases. A step may override it.
+   */
+  deploys: Deploys,
+  /**
+   * Where the deploy is recorded. `ref`: `refs/deploys/<environment>/<product>/<target>`
+   * on the remote points at the deployed commit. `file`: the target's entry for
+   * this environment in `.charlotte/deploys/<product>.json`, committed on the
+   * main branch.
+   */
+  record: Schema.Literals(['ref', 'file']),
+  /**
+   * `ci`: refused unless `CI` is set, a speed bump; the real lock is keeping the
+   * credentials only in CI. `anywhere`: a laptop too, for deploys that are by
+   * hand (stores, databases). A step may override it.
+   */
+  from: From,
+  /**
+   * Needed when `deploys` is `release`, and only then. `redeploy`: `--rollback`
+   * runs the same command at an older tag. `refuse`: no rollback, for store
+   * releases and forward-only migrations. A step may override it.
+   */
+  rollback: Schema.optionalKey(Rollback),
+  /** `--record-only` may record what's already live without running the command (adopting charlotte). Needs `record: "file"`. */
+  recordOnly: Schema.optionalKey(Schema.Boolean),
+  /**
+   * A target's `dependsOn` is checked before a deploy here, each against the
+   * dependency's record in this same environment. Needs `record: "file"`.
+   */
+  checkDependencies: Schema.optionalKey(Schema.Boolean),
+});
+export type Environment = typeof Environment.Type;
+
+/**
+ * A deploy step: run from the repository root, it deploys the checked-out code
+ * and exits 0 on success. It may override its environment's `deploys`, `from`
+ * and `rollback`.
+ */
+export const DeployStep = Schema.Struct({
   adapter: Schema.Literal('command'),
   command: Command,
   /**
@@ -115,30 +170,13 @@ const CommandDeploy = Schema.Struct({
    * nothing. Left out: a dry run only shows the checks and runs nothing.
    */
   dryRun: Schema.optionalKey(Schema.Literal('command')),
+  deploys: Schema.optionalKey(Deploys),
+  from: Schema.optionalKey(From),
+  rollback: Schema.optionalKey(Rollback),
 });
+export type DeployStep = typeof DeployStep.Type;
 
-const ProductionDeploy = Schema.Struct({
-  ...CommandDeploy.fields,
-  /**
-   * Where production may deploy from. `ci`: only where `CI` is set, a speed
-   * bump; the real lock is keeping production credentials only in CI.
-   * `anywhere`: a laptop too, for deploys that are by hand (stores, databases).
-   */
-  from: Schema.Literals(['ci', 'anywhere']),
-  /**
-   * `redeploy` (the default): `--rollback` runs the same command at an older
-   * tag. `refuse`: no rollback, for store releases and forward-only migrations.
-   */
-  rollback: Schema.optionalKey(Schema.Literals(['redeploy', 'refuse'])),
-  /**
-   * What a production deploy is identified by. `tag` (the default): the
-   * product's newest release tag. `commit`: the tip of the main branch, for a
-   * deploy of data that changes between releases (no rollback).
-   */
-  identity: Schema.optionalKey(Schema.Literals(['tag', 'commit'])),
-});
-
-/** A deploy that must be live in production first: another product's, or another target of this one. */
+/** A deploy that must be live first, in the same environment: another product's, or another target of this one. */
 const Dependency = Schema.Struct({
   /** This product when left out; then `target` names one of its other targets. */
   product: Schema.optionalKey(NonEmpty),
@@ -153,13 +191,34 @@ const Dependency = Schema.Struct({
   match: Schema.optionalKey(NonEmpty),
 });
 
-export const DeployTarget = Schema.Struct({
-  staging: Schema.optionalKey(CommandDeploy),
-  production: Schema.optionalKey(ProductionDeploy),
-  /** Checked before a production deploy; charlotte sequences nothing. */
-  dependsOn: Schema.optionalKey(Schema.Array(Dependency)),
-});
-export type DeployTarget = typeof DeployTarget.Type;
+/** Every key of a deploy target but `dependsOn` names an environment; the loader checks it's declared. */
+const StepKey = Schema.String.check(Schema.isPattern(/^(?!dependsOn$)/));
+
+type Dependency = typeof Dependency.Type;
+
+/** One step per environment the target deploys to, by the environment's name, and what it needs live first. */
+export interface DeployTarget {
+  /** Checked before a deploy to an environment with `checkDependencies`; charlotte sequences nothing. */
+  readonly dependsOn?: readonly Dependency[];
+  readonly [environment: string]: DeployStep | readonly Dependency[] | undefined;
+}
+
+// Schema's own type for this intersects the two parts, which no object literal satisfies, so it's stated above.
+export const DeployTarget: Schema.Codec<DeployTarget> = Schema.StructWithRest(
+  Schema.Struct({ dependsOn: Schema.optionalKey(Schema.Array(Dependency)) }),
+  [Schema.Record(StepKey, DeployStep)],
+) as unknown as Schema.Codec<DeployTarget>;
+
+/** The target's steps, by environment, in config order. */
+export const stepsOf = (target: DeployTarget): [string, DeployStep][] =>
+  Object.entries(target).flatMap(([key, value]) =>
+    key === 'dependsOn' || value === undefined || Array.isArray(value)
+      ? []
+      : [[key, value as DeployStep]],
+  );
+
+export const stepOf = (target: DeployTarget, environment: string): DeployStep | undefined =>
+  environment === 'dependsOn' ? undefined : stepsOf(target).find(([e]) => e === environment)?.[1];
 
 export const Product = Schema.Struct({
   /** For people: "Notes". The product id when left out. */
@@ -221,6 +280,11 @@ export const Product = Schema.Struct({
 export type Product = typeof Product.Type;
 
 export const CharlotteConfig = Schema.Struct({
+  /**
+   * The environments deploys go to, in order from the least live to the most
+   * (status and dash show them in this order). Needed once any product deploys.
+   */
+  environments: Schema.optionalKey(Schema.Record(Schema.String, Environment)),
   products: Schema.Record(Schema.String, Product),
   /**
    * Publishes a release for `charlotte release`, with `CHARLOTTE_TAG`, `CHARLOTTE_VERSION`,
@@ -256,6 +320,7 @@ export const conditionOutputPath = (id: string, name: string): string =>
   `${CONDITIONS_DIR}/${id}/${name}.txt`;
 export const DEPLOYS_DIR = '.charlotte/deploys';
 export const deployRecordPath = (id: string): string => `${DEPLOYS_DIR}/${id}.json`;
-/** `<product>/<target>` here points at the commit last deployed to that target's staging. */
-export const STAGING_REFS = 'refs/deploys/staging/';
-export const stagingRef = (id: string, target: string): string => `${STAGING_REFS}${id}/${target}`;
+/** `<environment>/<product>/<target>` here points at the commit last deployed there, for an environment with `record: "ref"`. */
+export const DEPLOY_REFS = 'refs/deploys/';
+export const deployRef = (environment: string, id: string, target: string): string =>
+  `${DEPLOY_REFS}${environment}/${id}/${target}`;

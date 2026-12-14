@@ -22,10 +22,11 @@ const products: ProductStatus[] = [
     current: '1.4.0',
     pending: 2,
     next: { _tag: 'Release', version: '1.4.1', bump: 'patch' },
-    staging: [
+    refs: [
       {
+        environment: 'staging',
         target: 'ota',
-        staging: {
+        status: {
           _tag: 'Compared',
           commit: 'abcdef1234567',
           onMain: true,
@@ -33,24 +34,29 @@ const products: ProductStatus[] = [
           behind: 3,
         },
       },
-      { target: 'adhoc', staging: { _tag: 'NotCompared', commit: '7654321fedcba' } },
+      {
+        environment: 'staging',
+        target: 'adhoc',
+        status: { _tag: 'NotCompared', commit: '7654321fedcba' },
+      },
     ],
   }),
   product({
     id: 'lab',
     group: 'Lab',
     labels: ['brewing'],
-    staging: [{ target: 'site', staging: { _tag: 'NoDeploy' } }],
+    refs: [{ environment: 'dev', target: 'site', status: { _tag: 'NoDeploy' } }],
   }),
   product({
     id: 'site',
     group: 'Demo',
     labels: ['launched'],
     next: { _tag: 'Refused', reason: 'site releases at least a minor (minimumBump)' },
-    staging: [
+    refs: [
       {
+        environment: 'staging',
         target: 'site',
-        staging: {
+        status: {
           _tag: 'Compared',
           commit: '1234567abcdef',
           onMain: false,
@@ -64,7 +70,7 @@ const products: ProductStatus[] = [
 ];
 
 describe('renderStatus', () => {
-  it('groups by group, aligns the columns, gives each staging target a line, and ends no line in spaces', () => {
+  it('groups by group, aligns the columns, gives each deploy ref a line, named by its environment, and ends no line in spaces', () => {
     expect(renderStatus({ products, branch: 'main', color: false })).toBe(
       [
         'Demo',
@@ -73,7 +79,7 @@ describe('renderStatus', () => {
         '  site      launched         1.0.0  🚫 refused: site releases at least a minor (minimumBump)             ◆ staging site: feature 1234567',
         '',
         'Lab',
-        '  lab       brewing          1.0.0  ⏭️ nothing to release                                                ○ staging site: no deploy yet',
+        '  lab       brewing          1.0.0  ⏭️ nothing to release                                                ○ dev site: no deploy yet',
         '',
         'Other',
         '  loose                      1.0.0  ⏭️ nothing to release',
