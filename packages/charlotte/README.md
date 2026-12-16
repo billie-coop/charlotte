@@ -664,6 +664,7 @@ The code is at [github.com/billie-coop/charlotte](https://github.com/billie-coop
 ```sh
 bun install
 bun run verify   # lint, format, typecheck, test and build
+bun run sync     # workspace dependencies and tsconfig references follow the imports
 bun run dev      # the docs site, with hot reload
 ```
 
