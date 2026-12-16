@@ -196,8 +196,9 @@ export function Overview({ section }: { section: string | undefined }) {
             </li>
           </ul>
           <p className="status-note">
-            At Billie Co-op, we use charlotte to cut releases and run deploys for all five of our
-            open-source repos and the 30 products in our monorepo.
+            charlotte is young, but it already cuts the releases and runs the deploys for the
+            co-op's open-source repos and its monorepo: a handful of apps and a few dozen deploy
+            targets.
           </p>
           <div className="hero-actions">
             <a className="button-primary" href="#introduction">

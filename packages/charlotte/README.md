@@ -8,7 +8,7 @@ Named after Charlotte Dorsa Brevia, the historian of Kim Stanley Robinson's Mars
 
 ## Status
 
-charlotte is young. At Billie Co-op, we use it to cut releases and run deploys for all five of our open-source repos (hereabouts, seaq, serenity-now, space-elevator and charlotte itself) and the 30 products in our monorepo.
+charlotte is young, but it already cuts the releases and runs the deploys for the co-op's open-source repos and its monorepo: a handful of apps and a few dozen deploy targets.
 
 Install it in the repository it releases, and run it from the root:
 
