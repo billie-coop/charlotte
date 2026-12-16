@@ -4,13 +4,13 @@
  * out.
  */
 export const environments = {
-  staging: { deploys: 'any-commit', record: 'ref', from: 'anywhere' },
-  production: {
-    deploys: 'release',
-    record: 'file',
-    from: 'ci',
-    rollback: 'redeploy',
-    recordOnly: true,
-    checkDependencies: true,
-  },
+	staging: { deploys: "any-commit", record: "ref", from: "anywhere" },
+	production: {
+		deploys: "release",
+		record: "file",
+		from: "ci",
+		rollback: "redeploy",
+		recordOnly: true,
+		checkDependencies: true,
+	},
 } as const;

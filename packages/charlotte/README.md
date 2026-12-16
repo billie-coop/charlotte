@@ -44,22 +44,24 @@ Times follow your time zone when you travel.
 
 ```json
 {
-  "release": { "command": ["npx", "--no-install", "charlotte-github", "release"] },
-  "timeZone": "America/Vancouver",
-  "products": {
-    "calendar": {
-      "name": "Calendar",
-      "description": "Calendar app for phones",
-      "labels": ["brewing", "mobile"],
-      "paths": ["apps/calendar/**"],
-      "versionFiles": [
-        { "file": "apps/calendar/build.zig.zon", "format": "zon" },
-        { "file": "apps/calendar/package.json", "format": "json" }
-      ],
-      "changelog": "apps/calendar/CHANGELOG.md",
-      "minimumBump": "minor"
-    }
-  }
+	"release": {
+		"command": ["npx", "--no-install", "charlotte-github", "release"]
+	},
+	"timeZone": "America/Vancouver",
+	"products": {
+		"calendar": {
+			"name": "Calendar",
+			"description": "Calendar app for phones",
+			"labels": ["brewing", "mobile"],
+			"paths": ["apps/calendar/**"],
+			"versionFiles": [
+				{ "file": "apps/calendar/build.zig.zon", "format": "zon" },
+				{ "file": "apps/calendar/package.json", "format": "json" }
+			],
+			"changelog": "apps/calendar/CHANGELOG.md",
+			"minimumBump": "minor"
+		}
+	}
 }
 ```
 
@@ -100,14 +102,18 @@ A `json` version file with a `value` holds something made from the version rathe
 
 ```json
 {
-  "file": "apps/app/Info.json",
-  "format": "json",
-  "key": "buildNumber",
-  "value": "{sdk}{major:3}{minor:2}{patch:2}",
-  "inputs": {
-    "sdk": { "file": "apps/app/package.json", "key": "dependencies.sdk", "part": "major" }
-  },
-  "increasing": true
+	"file": "apps/app/Info.json",
+	"format": "json",
+	"key": "buildNumber",
+	"value": "{sdk}{major:3}{minor:2}{patch:2}",
+	"inputs": {
+		"sdk": {
+			"file": "apps/app/package.json",
+			"key": "dependencies.sdk",
+			"part": "major"
+		}
+	},
+	"increasing": true
 }
 ```
 
@@ -325,21 +331,29 @@ With `CHARLOTTE_DRY_RUN=1` (`deploy --dry-run` and `"dryRun": "command"`) it goe
 To do it differently, write your own script from the same steps. `@billie-coop/charlotte/npm` exports each one as an async function: `readPackage`, `checkVersion`, `checkUnpublished`, `pack`, `checkPackedVersions`, `tryTarball`, `distTag`, `publish`, and `publishPackage` for all of them. `deployEnv()` from `@billie-coop/charlotte` reads the `CHARLOTTE_*` variables:
 
 ```js
-import { deployEnv } from '@billie-coop/charlotte';
+import { deployEnv } from "@billie-coop/charlotte";
 import {
-  checkUnpublished,
-  pack,
-  publish,
-  readPackage,
-  tryTarball,
-} from '@billie-coop/charlotte/npm';
+	checkUnpublished,
+	pack,
+	publish,
+	readPackage,
+	tryTarball,
+} from "@billie-coop/charlotte/npm";
 
 const env = deployEnv();
-const { name, version } = await readPackage('packages/calendar-kit');
+const { name, version } = await readPackage("packages/calendar-kit");
 await checkUnpublished({ name, version });
-const tarball = await pack({ dir: 'packages/calendar-kit', destination: 'out', tool: 'bun' });
-await tryTarball({ tarball, name, dir: 'out/try', imports: ['esm'] });
-await publish({ tarball, tag: env.prerelease ? 'next' : 'latest', dryRun: env.dryRun });
+const tarball = await pack({
+	dir: "packages/calendar-kit",
+	destination: "out",
+	tool: "bun",
+});
+await tryTarball({ tarball, name, dir: "out/try", imports: ["esm"] });
+await publish({
+	tarball,
+	tag: env.prerelease ? "next" : "latest",
+	dryRun: env.dryRun,
+});
 ```
 
 ### A GitHub workflow
@@ -393,21 +407,21 @@ A step with `"deploys": "main"` would deploy main's tip instead. For API docs, t
 
 ```json
 {
-  "schemaVersion": 1,
-  "product": "web",
-  "targets": {
-    "site": {
-      "production": {
-        "version": "2.3.0",
-        "tag": "web-v2.3.0",
-        "commit": "5114f85…",
-        "deployedAt": "2026-12-09T21:40:50.326Z",
-        "by": "octocat",
-        "run": "https://github.com/…/actions/runs/1",
-        "rollback": false
-      }
-    }
-  }
+	"schemaVersion": 1,
+	"product": "web",
+	"targets": {
+		"site": {
+			"production": {
+				"version": "2.3.0",
+				"tag": "web-v2.3.0",
+				"commit": "5114f85…",
+				"deployedAt": "2026-12-09T21:40:50.326Z",
+				"by": "octocat",
+				"run": "https://github.com/…/actions/runs/1",
+				"rollback": false
+			}
+		}
+	}
 }
 ```
 
@@ -538,14 +552,20 @@ The `{sdk}` input is the Expo SDK's major, so 1.38.7 on SDK 58 is build `5800138
 `tools/expo-fingerprint.mjs`, a few lines over `@expo/fingerprint`, prints the whole hash and then one line per source, so a refused patch shows which sources changed:
 
 ```js
-import { createFingerprintAsync } from '@expo/fingerprint';
+import { createFingerprintAsync } from "@expo/fingerprint";
 
 const fingerprint = await createFingerprintAsync(process.argv[2]);
 const sources = fingerprint.sources
-  .map((s) => ({ id: s.type === 'contents' ? s.id : (s.filePath ?? s.name), hash: s.hash ?? '' }))
-  .sort((a, b) => a.id.localeCompare(b.id));
+	.map((s) => ({
+		id: s.type === "contents" ? s.id : (s.filePath ?? s.name),
+		hash: s.hash ?? "",
+	}))
+	.sort((a, b) => a.id.localeCompare(b.id));
 console.log(
-  [`${fingerprint.hash}  (whole app)`, ...sources.map((s) => `${s.hash}  ${s.id}`)].join('\n'),
+	[
+		`${fingerprint.hash}  (whole app)`,
+		...sources.map((s) => `${s.hash}  ${s.id}`),
+	].join("\n"),
 );
 ```
 

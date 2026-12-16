@@ -1,71 +1,71 @@
 {
-  "environments": {
-    "production": {
-      "deploys": "release",
-      "record": "file",
-      "from": "ci",
-      "rollback": "redeploy",
-      "recordOnly": true
-    }
-  },
-  "release": {
-    "command": ["bun", "packages/charlotte/src/github/cli.ts", "release"],
-    "dryRun": "command"
-  },
-  "products": {
-    "charlotte": {
-      "name": "charlotte",
-      "description": "Versions, tags and changelogs per product in a monorepo, from change files, and the deploys that ship them",
-      "tagPrefix": "v",
-      "paths": ["packages/charlotte/**"],
-      "versionFiles": [
-        {
-          "file": "packages/charlotte/package.json",
-          "format": "json"
-        }
-      ],
-      "changelog": "CHANGELOG.md",
-      "deploy": {
-        "npm": {
-          "production": {
-            "adapter": "command",
-            "command": [
-              "bun",
-              "packages/charlotte/src/npm/cli.ts",
-              "publish",
-              "--package",
-              "packages/charlotte",
-              "--build",
-              "bun run --filter @billie-coop/charlotte build",
-              "--pack",
-              "bun",
-              "--imports",
-              "esm",
-              "--smoke",
-              "npx --no-install charlotte --version",
-              "--provenance"
-            ],
-            "dryRun": "command",
-            "from": "ci",
-            "rollback": "refuse"
-          }
-        },
-        "docs": {
-          "production": {
-            "adapter": "command",
-            "command": [
-              "bun",
-              "packages/charlotte/src/github/cli.ts",
-              "run-workflow",
-              "docs.yml",
-              "--input",
-              "ref={tag}"
-            ],
-            "dryRun": "command",
-            "from": "anywhere"
-          }
-        }
-      }
-    }
-  }
+	"environments": {
+		"production": {
+			"deploys": "release",
+			"record": "file",
+			"from": "ci",
+			"rollback": "redeploy",
+			"recordOnly": true
+		}
+	},
+	"release": {
+		"command": ["bun", "packages/charlotte/src/github/cli.ts", "release"],
+		"dryRun": "command"
+	},
+	"products": {
+		"charlotte": {
+			"name": "charlotte",
+			"description": "Versions, tags and changelogs per product in a monorepo, from change files, and the deploys that ship them",
+			"tagPrefix": "v",
+			"paths": ["packages/charlotte/**"],
+			"versionFiles": [
+				{
+					"file": "packages/charlotte/package.json",
+					"format": "json"
+				}
+			],
+			"changelog": "CHANGELOG.md",
+			"deploy": {
+				"npm": {
+					"production": {
+						"adapter": "command",
+						"command": [
+							"bun",
+							"packages/charlotte/src/npm/cli.ts",
+							"publish",
+							"--package",
+							"packages/charlotte",
+							"--build",
+							"bun run --filter @billie-coop/charlotte build",
+							"--pack",
+							"bun",
+							"--imports",
+							"esm",
+							"--smoke",
+							"npx --no-install charlotte --version",
+							"--provenance"
+						],
+						"dryRun": "command",
+						"from": "ci",
+						"rollback": "refuse"
+					}
+				},
+				"docs": {
+					"production": {
+						"adapter": "command",
+						"command": [
+							"bun",
+							"packages/charlotte/src/github/cli.ts",
+							"run-workflow",
+							"docs.yml",
+							"--input",
+							"ref={tag}"
+						],
+						"dryRun": "command",
+						"from": "anywhere"
+					}
+				}
+			}
+		}
+	}
 }

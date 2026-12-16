@@ -32,19 +32,19 @@ inputs:
   environment:
     description: The environment the targets deploy the release to, as declared in .charlotte/config.json; needed with targets
     required: false
-    default: ''
+    default: ""
   targets:
     description: The deploy targets to deploy the release to, in order, separated by spaces; none when empty
     required: false
-    default: ''
+    default: ""
   dry-run:
     description: Cut the release on the runner and dry-run the deploys; push and publish nothing
     required: false
-    default: 'true'
+    default: "true"
   major:
     description: Allow a major release
     required: false
-    default: 'false'
+    default: "false"
   branch:
     description: The branch a release is cut from; a dry run may try another
     required: false
@@ -56,11 +56,11 @@ inputs:
   check:
     description: Run with bash -c on the release commit, so the files charlotte wrote pass the repository's checks; none when empty
     required: false
-    default: ''
+    default: ""
   release:
     description: Publish the release on the forge (charlotte release)
     required: false
-    default: 'true'
+    default: "true"
   charlotte:
     description: How to run charlotte
     required: false
