@@ -5,7 +5,7 @@
     "": {
       "name": "charlotte-monorepo",
       "devDependencies": {
-        "@billie-coop/serenity-now": "0.6.0",
+        "@billie-coop/serenity-now": "0.7.0",
         "@effect/tsgo": "catalog:",
         "@types/node": "catalog:",
         "typescript": "catalog:",
@@ -74,7 +74,7 @@
 
     "@billie-coop/charlotte": ["@billie-coop/charlotte@workspace:packages/charlotte"],
 
-    "@billie-coop/serenity-now": ["@billie-coop/serenity-now@0.6.0", "", { "dependencies": { "effect": "4.1.6", "jsonc-parser": "3.3.1", "picomatch": "4.0.7", "typescript": "7.0.2" }, "bin": { "serenity-now": "dist/cli.js" } }, "sha512-JInJiS8jDBxK45rYSIXnQ8XR85OKQAF7NC4KUzg5Z+Nt7qr21kBoy2lXYwzJgQV/opeZHnoaqO7H5lfVrZdTNg=="],
+    "@billie-coop/serenity-now": ["@billie-coop/serenity-now@0.7.0", "", { "dependencies": { "effect": "4.1.6", "jsonc-parser": "3.3.1", "picomatch": "4.0.7", "typescript": "7.0.2" }, "bin": { "serenity-now": "dist/cli.js" } }, "sha512-bWFDXvwCDwE+EuLa+BFl9z8tZVdoZk9dDhqedskM55S5HJIePt0d1bSwD4SYoSCJTBAkfXAhAPjfCXwEMy6XFg=="],
 
     "@blazediff/core": ["@blazediff/core@1.10.0", "", {}, "sha512-AOQff0zgR7cGsZL+4E7hVkmujoPUpm0J9xzWGWZj5wCjd3gmxESXAPfKyuzs93VdpQNFhHlBhfOjrcZ+XTERtQ=="],
 

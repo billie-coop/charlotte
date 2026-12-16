@@ -38,14 +38,17 @@
 	"types": "./dist/index.d.ts",
 	"exports": {
 		".": {
+			"@billie-coop/source": "./src/index.ts",
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
 		"./github": {
+			"@billie-coop/source": "./src/github/index.ts",
 			"types": "./dist/github.d.ts",
 			"default": "./dist/github.js"
 		},
 		"./npm": {
+			"@billie-coop/source": "./src/npm/index.ts",
 			"types": "./dist/npm.d.ts",
 			"default": "./dist/npm.js"
 		}

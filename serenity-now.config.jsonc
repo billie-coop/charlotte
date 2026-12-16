@@ -4,13 +4,9 @@
 	// with the imports: run `bun run sync` after changing imports.
 	// https://billie-coop.github.io/serenity-now/
 	"workspaceTypes": {
-		// Published to npm. vp pack builds src/ into dist/, which the exports
-		// point at.
-		"packages/*": {
-			"type": "shared-package",
-			"published": true,
-			"build": { "outDir": "dist", "rootDir": "src" },
-		},
+		// Published to npm. The exports point at vp pack's dist/, and name
+		// their sources with the @billie-coop/source condition.
+		"packages/*": { "type": "shared-package", "published": true },
 		// The docs site.
 		"apps/*": { "type": "app" },
 	},
