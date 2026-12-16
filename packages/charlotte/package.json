@@ -51,7 +51,8 @@
 			"@billie-coop/source": "./src/npm/index.ts",
 			"types": "./dist/npm.d.ts",
 			"default": "./dist/npm.js"
-		}
+		},
+		"./README.md": "./README.md"
 	},
 	"scripts": {
 		"build": "vp pack",

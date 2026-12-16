@@ -7,7 +7,8 @@ export default defineConfig({
 	// Set DOCS_BASE for subpath deploys (GitHub Pages uses /charlotte/)
 	base: process.env.DOCS_BASE || "/",
 	// Off the common dev ports, next to seaq (5417), serenity-now (5418) and space-elevator (5419).
-	// The docs pages import packages/charlotte/README.md.
+	// The docs pages import @billie-coop/charlotte/README.md, which resolves to
+	// packages/charlotte, outside this app.
 	server: { port: 5420, fs: { allow: ["../.."] } },
 	preview: { port: 5420 },
 });
