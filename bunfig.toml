@@ -7,9 +7,9 @@ minimumReleaseAge = 1209600
 # uses); it and the undici and ws releases it requires can be newer than two
 # weeks.
 minimumReleaseAgeExcludes = [
-  "effect",
-  "@effect/platform-node",
-  "@effect/platform-node-shared",
-  "undici",
-  "ws",
+	"effect",
+	"@effect/platform-node",
+	"@effect/platform-node-shared",
+	"undici",
+	"ws",
 ]

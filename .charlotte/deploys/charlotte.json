@@ -1,28 +1,28 @@
 {
-  "schemaVersion": 1,
-  "product": "charlotte",
-  "targets": {
-    "docs": {
-      "production": {
-        "version": "0.3.0",
-        "tag": "v0.3.0",
-        "commit": "c7021178febfd67e961518f1a53c0b0f8361e8bd",
-        "deployedAt": "2026-12-14T17:45:49.799Z",
-        "by": "stephenlaughton",
-        "run": "https://github.com/billie-coop/charlotte/actions/runs/49351554873",
-        "rollback": false
-      }
-    },
-    "npm": {
-      "production": {
-        "version": "0.3.0",
-        "tag": "v0.3.0",
-        "commit": "c7021178febfd67e961518f1a53c0b0f8361e8bd",
-        "deployedAt": "2026-12-14T17:45:37.029Z",
-        "by": "stephenlaughton",
-        "run": "https://github.com/billie-coop/charlotte/actions/runs/49351554873",
-        "rollback": false
-      }
-    }
-  }
+	"schemaVersion": 1,
+	"product": "charlotte",
+	"targets": {
+		"docs": {
+			"production": {
+				"version": "0.3.0",
+				"tag": "v0.3.0",
+				"commit": "c7021178febfd67e961518f1a53c0b0f8361e8bd",
+				"deployedAt": "2026-12-14T17:45:49.799Z",
+				"by": "stephenlaughton",
+				"run": "https://github.com/billie-coop/charlotte/actions/runs/49351554873",
+				"rollback": false
+			}
+		},
+		"npm": {
+			"production": {
+				"version": "0.3.0",
+				"tag": "v0.3.0",
+				"commit": "c7021178febfd67e961518f1a53c0b0f8361e8bd",
+				"deployedAt": "2026-12-14T17:45:37.029Z",
+				"by": "stephenlaughton",
+				"run": "https://github.com/billie-coop/charlotte/actions/runs/49351554873",
+				"rollback": false
+			}
+		}
+	}
 }
