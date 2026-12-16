@@ -106,7 +106,7 @@ const ROWS: ReadonlyArray<Row> = [
   {
     label: 'Maturity',
     cells: [
-      [undefined, 'Proof of concept'],
+      [undefined, 'Young, in use at Billie Co-op'],
       [undefined, 'Widely used'],
       [undefined, 'v0.24'],
       [undefined, 'Widely used'],
@@ -196,8 +196,9 @@ export function Overview({ section }: { section: string | undefined }) {
             </li>
           </ul>
           <p className="status-note">
-            <strong>Proof of concept.</strong> We use it in our own monorepo, and charlotte releases
-            itself.
+            charlotte is young, but it already cuts the releases and runs the deploys for the
+            co-op's open-source repos and its monorepo: a handful of apps and a few dozen deploy
+            targets.
           </p>
           <div className="hero-actions">
             <a className="button-primary" href="#introduction">
@@ -367,13 +368,10 @@ export function Overview({ section }: { section: string | undefined }) {
 
       <section className="overview-section" id="where-it-stops">
         <h2>Where it stops</h2>
-        <ul>
-          <li>
-            The record isn't checked against the live services; a deploy outside charlotte makes it
-            wrong.
-          </li>
-          <li>One user, first merged on 9 December 2026.</li>
-        </ul>
+        <p>
+          charlotte doesn't check its records against live services. If you deploy outside
+          charlotte, its record falls out of date.
+        </p>
       </section>
     </>
   );

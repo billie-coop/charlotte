@@ -8,7 +8,7 @@ Named after Charlotte Dorsa Brevia, the historian of Kim Stanley Robinson's Mars
 
 ## Status
 
-charlotte is a first proof of concept, refined as we use it. We publish it partly to show how we think about deployments; if it's useful to you, use it, or base your own tooling on it.
+charlotte is young, but it already cuts the releases and runs the deploys for the co-op's open-source repos and its monorepo: a handful of apps and a few dozen deploy targets.
 
 Install it in the repository it releases, and run it from the root:
 
