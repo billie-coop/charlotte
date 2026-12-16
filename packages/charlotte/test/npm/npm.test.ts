@@ -29,7 +29,8 @@ let log = "";
 let path = "";
 let cwd = "";
 
-const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+const git = (...args: string[]) =>
+	execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
 const write = (file: string, text: string) => {
 	mkdirSync(dirname(join(dir, file)), { recursive: true });
 	writeFileSync(join(dir, file), text);
@@ -50,7 +51,8 @@ const setUp = (extra: Record<string, unknown> = {}) => {
 	write("packages/lib/package.json", manifest(extra));
 	write("packages/lib/index.js", "exports.answer = 42;\n");
 };
-const npmCalls = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
+const npmCalls = () =>
+	existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
 const failure = (exit: Exit.Exit<unknown, unknown>) =>
 	Exit.isFailure(exit) ? String(Cause.squash(exit.cause)) : "succeeded";
 const rejection = (promise: Promise<unknown>) =>
@@ -100,7 +102,8 @@ describe("npm building blocks", () => {
 					package: "packages/lib",
 					version: "1.0.0",
 					prerelease: "",
-					smoke: "node -e \"if (require('@example/lib').answer !== 42) process.exit(1)\"",
+					smoke:
+						"node -e \"if (require('@example/lib').answer !== 42) process.exit(1)\"",
 					provenance: true,
 				}),
 			),
@@ -111,33 +114,43 @@ describe("npm building blocks", () => {
 			/^publish \S+\/example-lib-1\.0\.0\.tgz --access public --tag latest --provenance$/,
 		);
 		// package.json is put back as it was.
-		expect(readFileSync(join(dir, "packages/lib/package.json"), "utf8")).toBe(manifest());
+		expect(readFileSync(join(dir, "packages/lib/package.json"), "utf8")).toBe(
+			manifest(),
+		);
 	}, 60_000);
 
 	it("refuses the wrong version, one already on npm, and a workspace: version left in", async () => {
 		setUp({ dependencies: { other: "workspace:*" } });
 		expect(
-			await rejection(publishPackage({ package: "packages/lib", version: "2.0.0" })),
+			await rejection(
+				publishPackage({ package: "packages/lib", version: "2.0.0" }),
+			),
 		).toContain("packages/lib/package.json is 1.0.0, not 2.0.0");
 		process.env.FAKE_ON_NPM = "1";
-		expect(await rejection(publishPackage({ package: "packages/lib" }))).toContain(
-			"@example/lib@1.0.0 is already on npm",
-		);
+		expect(
+			await rejection(publishPackage({ package: "packages/lib" })),
+		).toContain("@example/lib@1.0.0 is already on npm");
 		delete process.env.FAKE_ON_NPM;
-		expect(await rejection(publishPackage({ package: "packages/lib" }))).toContain(
-			"a workspace: or catalog: version is left",
-		);
+		expect(
+			await rejection(publishPackage({ package: "packages/lib" })),
+		).toContain("a workspace: or catalog: version is left");
 		expect(npmCalls().filter((c) => c.startsWith("publish"))).toEqual([]);
 	}, 60_000);
 
 	it("checks named exports in every import style, and refuses one that is missing", async () => {
 		setUp();
-		expect(await rejection(publishPackage({ package: "packages/lib", exports: ["answer"] }))).toBe(
-			"succeeded",
-		);
 		expect(
 			await rejection(
-				publishPackage({ package: "packages/lib", imports: ["cjs"], exports: ["answer", "nope"] }),
+				publishPackage({ package: "packages/lib", exports: ["answer"] }),
+			),
+		).toBe("succeeded");
+		expect(
+			await rejection(
+				publishPackage({
+					package: "packages/lib",
+					imports: ["cjs"],
+					exports: ["answer", "nope"],
+				}),
 			),
 		).toContain("exited 1");
 		expect(npmCalls().filter((c) => c.startsWith("publish"))).toHaveLength(1);
@@ -177,7 +190,9 @@ describe("charlotte-npm publish, as a deploy command", () => {
 					lib: {
 						tagPrefix: "v",
 						paths: ["packages/lib/**"],
-						versionFiles: [{ file: "packages/lib/package.json", format: "json" }],
+						versionFiles: [
+							{ file: "packages/lib/package.json", format: "json" },
+						],
 						changelog: "CHANGELOG.md",
 						deploy: {
 							npm: {
@@ -204,7 +219,14 @@ describe("charlotte-npm publish, as a deploy command", () => {
 			}),
 		);
 		setUp({ version });
-		execFileSync("git", ["init", "-q", "--bare", "-b", "main", join(root, "remote.git")]);
+		execFileSync("git", [
+			"init",
+			"-q",
+			"--bare",
+			"-b",
+			"main",
+			join(root, "remote.git"),
+		]);
 		git("init", "-q", "-b", "main");
 		git("config", "user.email", "test@example.com");
 		git("config", "user.name", "Test");
@@ -223,8 +245,15 @@ describe("charlotte-npm publish, as a deploy command", () => {
 		expect(npmCalls()[1]).toMatch(/--tag next --dry-run$/);
 		expect(failure(await run(false))).toBe("succeeded");
 		expect(npmCalls()[3]).toMatch(/--tag next$/);
-		expect(git("--git-dir", join(root, "remote.git"), "log", "-1", "--format=%s", "main")).toBe(
-			"deploy: lib 1.0.0-rc.1 to production (npm)",
-		);
+		expect(
+			git(
+				"--git-dir",
+				join(root, "remote.git"),
+				"log",
+				"-1",
+				"--format=%s",
+				"main",
+			),
+		).toBe("deploy: lib 1.0.0-rc.1 to production (npm)");
 	}, 60_000);
 });

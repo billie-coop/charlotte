@@ -8,7 +8,11 @@ const SRC = resolve(import.meta.dirname, "../src");
 const BLOCKS = ["npm", "github"].filter((b) => existsSync(join(SRC, b)));
 const files = (dir: string): string[] =>
 	readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-		e.isDirectory() ? files(join(dir, e.name)) : e.name.endsWith(".ts") ? [join(dir, e.name)] : [],
+		e.isDirectory()
+			? files(join(dir, e.name))
+			: e.name.endsWith(".ts")
+				? [join(dir, e.name)]
+				: [],
 	);
 
 describe("modules", () => {
@@ -18,7 +22,9 @@ describe("modules", () => {
 			.flatMap((f) =>
 				[...readFileSync(f, "utf8").matchAll(/from '([^']+)'/g)]
 					.map((m) => m[1] ?? "")
-					.filter((spec) => BLOCKS.some((b) => new RegExp(`(^|/)${b}(/|$)`).test(spec)))
+					.filter((spec) =>
+						BLOCKS.some((b) => new RegExp(`(^|/)${b}(/|$)`).test(spec)),
+					)
 					.map((spec) => `${relative(SRC, f)} imports ${spec}`),
 			);
 		expect(offenders).toEqual([]);

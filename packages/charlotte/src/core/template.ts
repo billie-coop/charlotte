@@ -56,17 +56,21 @@ export const renderTemplate = (
 	values: Readonly<Record<string, string>>,
 ): Rendered => {
 	const problems: string[] = [];
-	const text = template.replace(PLACEHOLDER, (whole, name: string, width?: string) => {
-		const value = values[name];
-		if (value === undefined) {
-			problems.push(`${whole} is not a known placeholder`);
-			return whole;
-		}
-		if (width === undefined) return value;
-		// A value wider than its slot would run into the next one.
-		if (value.length > Number(width)) problems.push(`${name} ${value} is wider than ${width}`);
-		return value.padStart(Number(width), "0");
-	});
+	const text = template.replace(
+		PLACEHOLDER,
+		(whole, name: string, width?: string) => {
+			const value = values[name];
+			if (value === undefined) {
+				problems.push(`${whole} is not a known placeholder`);
+				return whole;
+			}
+			if (width === undefined) return value;
+			// A value wider than its slot would run into the next one.
+			if (value.length > Number(width))
+				problems.push(`${name} ${value} is wider than ${width}`);
+			return value.padStart(Number(width), "0");
+		},
+	);
 	return problems.length > 0
 		? { _tag: "Invalid", problem: `${template}: ${problems.join("; ")}` }
 		: { _tag: "Rendered", text };

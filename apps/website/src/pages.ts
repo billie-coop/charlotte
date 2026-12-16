@@ -6,4 +6,5 @@ export const DOCS = splitReadme(readme);
 
 export const DOC_PAGES = DOCS.pages;
 
-export const findPage = (id: string): DocPage | undefined => DOC_PAGES.find((p) => p.id === id);
+export const findPage = (id: string): DocPage | undefined =>
+	DOC_PAGES.find((p) => p.id === id);

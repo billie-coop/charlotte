@@ -10,7 +10,13 @@ import type { DashProduct } from "./dash";
 import { escapeHtml } from "./html";
 
 /** Node size and spacing, in SVG px. */
-export const NODE = { width: 210, height: 38, columnGap: 110, rowGap: 14, pad: 16 } as const;
+export const NODE = {
+	width: 210,
+	height: 38,
+	columnGap: 110,
+	rowGap: 14,
+	pad: 16,
+} as const;
 /** Space between clusters of linked products. */
 const CLUSTER_GAP = 28;
 
@@ -26,7 +32,10 @@ export interface GraphEdge {
 
 export interface GraphLayout {
 	/** Top-left corner of each node, by product id. */
-	readonly nodes: ReadonlyMap<string, { readonly x: number; readonly y: number }>;
+	readonly nodes: ReadonlyMap<
+		string,
+		{ readonly x: number; readonly y: number }
+	>;
 	readonly edges: readonly GraphEdge[];
 	readonly width: number;
 	readonly height: number;
@@ -71,11 +80,16 @@ const barycenter = (options: {
 		const p = options.position.get(n);
 		return p === undefined ? [] : [p];
 	});
-	return at.length === 0 ? options.own : at.reduce((a, b) => a + b, 0) / at.length;
+	return at.length === 0
+		? options.own
+		: at.reduce((a, b) => a + b, 0) / at.length;
 };
 
 /** Products linked to each other, directly or through others, in the order `ordered` first has them. */
-const clusters = (ordered: readonly string[], edges: readonly GraphEdge[]): string[][] => {
+const clusters = (
+	ordered: readonly string[],
+	edges: readonly GraphEdge[],
+): string[][] => {
 	const root = new Map(ordered.map((id) => [id, id]));
 	const find = (id: string): string => {
 		const up = root.get(id) ?? id;
@@ -83,7 +97,8 @@ const clusters = (ordered: readonly string[], edges: readonly GraphEdge[]): stri
 	};
 	for (const e of edges) root.set(find(e.from), find(e.to));
 	const byRoot = new Map<string, string[]>();
-	for (const id of ordered) byRoot.set(find(id), [...(byRoot.get(find(id)) ?? []), id]);
+	for (const id of ordered)
+		byRoot.set(find(id), [...(byRoot.get(find(id)) ?? []), id]);
 	return [...byRoot.values()];
 };
 
@@ -94,7 +109,8 @@ const layoutCluster = (
 ): { readonly columns: readonly (readonly string[])[] } => {
 	const needs = new Map<string, string[]>();
 	for (const e of edges)
-		if (e.kind === "needs") needs.set(e.to, [...(needs.get(e.to) ?? []), e.from]);
+		if (e.kind === "needs")
+			needs.set(e.to, [...(needs.get(e.to) ?? []), e.from]);
 	const rank = new Map<string, number>();
 	const rankOf = (id: string, visiting: ReadonlySet<string>): number => {
 		const known = rank.get(id);
@@ -104,7 +120,8 @@ const layoutCluster = (
 		const r =
 			deps.length === 0
 				? 0
-				: 1 + Math.max(...deps.map((d) => rankOf(d, new Set([...visiting, id]))));
+				: 1 +
+					Math.max(...deps.map((d) => rankOf(d, new Set([...visiting, id]))));
 		rank.set(id, r);
 		return r;
 	};
@@ -131,7 +148,10 @@ const layoutCluster = (
 			if (!column) continue;
 			const fixed = new Map([...position].filter(([id]) => rank.get(id) !== c));
 			const key = new Map(
-				column.map((id, i) => [id, barycenter({ id, own: i, neighbours, position: fixed })]),
+				column.map((id, i) => [
+					id,
+					barycenter({ id, own: i, neighbours, position: fixed }),
+				]),
 			);
 			column.sort((a, b) => (key.get(a) ?? 0) - (key.get(b) ?? 0));
 			place(column);
@@ -178,7 +198,10 @@ export const layoutGraph = (products: readonly DashProduct[]): GraphLayout => {
 	return {
 		nodes,
 		edges,
-		width: NODE.pad * 2 + widest * NODE.width + Math.max(0, widest - 1) * NODE.columnGap,
+		width:
+			NODE.pad * 2 +
+			widest * NODE.width +
+			Math.max(0, widest - 1) * NODE.columnGap,
 		height: nodes.size === 0 ? 0 : top - CLUSTER_GAP + NODE.pad,
 	};
 };
@@ -214,7 +237,11 @@ export const renderDashGraph = (products: readonly DashProduct[]): string => {
 	const skips = (e: GraphEdge) => {
 		const a = layout.nodes.get(e.from);
 		const b = layout.nodes.get(e.to);
-		return a !== undefined && b !== undefined && Math.abs(a.x - b.x) > NODE.width + NODE.columnGap;
+		return (
+			a !== undefined &&
+			b !== undefined &&
+			Math.abs(a.x - b.x) > NODE.width + NODE.columnGap
+		);
 	};
 	const drawEdges = (edges: readonly GraphEdge[]) =>
 		edges
@@ -222,8 +249,10 @@ export const renderDashGraph = (products: readonly DashProduct[]): string => {
 				const a = layout.nodes.get(e.from);
 				const b = layout.nodes.get(e.to);
 				if (!a || !b) return "";
-				const kind = e.kind === "paths" ? "paths" : e.releaseOnly ? "release" : "deploy";
-				const marker = e.kind === "needs" ? ` marker-end="url(#arrow-${kind})"` : "";
+				const kind =
+					e.kind === "paths" ? "paths" : e.releaseOnly ? "release" : "deploy";
+				const marker =
+					e.kind === "needs" ? ` marker-end="url(#arrow-${kind})"` : "";
 				const d = edgePath(a, b);
 				return `<g class="edge ${kind}" data-from="${escapeHtml(e.from)}" data-to="${escapeHtml(e.to)}"><title>${escapeHtml(e.title)}</title><path class="hit" d="${d}"/><path class="line" d="${d}"${marker}/></g>`;
 			})

@@ -8,11 +8,17 @@ import { BUMPS } from "./semver";
  * `timeZone` (an IANA name), else on the machine's clock. A CI runner's clock
  * is UTC, so a repo released from CI sets `timeZone`.
  */
-export const releaseDate = (now: DateTime.DateTime, timeZone: string | undefined): string => {
+export const releaseDate = (
+	now: DateTime.DateTime,
+	timeZone: string | undefined,
+): string => {
 	const zone =
 		timeZone === undefined
 			? DateTime.zoneMakeLocal()
-			: Option.getOrElse(DateTime.zoneMakeNamed(timeZone), DateTime.zoneMakeLocal);
+			: Option.getOrElse(
+					DateTime.zoneMakeNamed(timeZone),
+					DateTime.zoneMakeLocal,
+				);
 	return DateTime.formatIsoDate(DateTime.setZone(now, zone));
 };
 
@@ -22,7 +28,10 @@ export const isTimeZone = (timeZone: string): boolean =>
 
 const bullet = (note: string): string => {
 	const [first = "", ...rest] = note.trim().split(/\r?\n/);
-	return [`- ${first}`, ...rest.map((line) => (line.trim() === "" ? "" : `  ${line}`))].join("\n");
+	return [
+		`- ${first}`,
+		...rest.map((line) => (line.trim() === "" ? "" : `  ${line}`)),
+	].join("\n");
 };
 
 /**
@@ -40,7 +49,8 @@ export const orderNotes = (options: {
 		const kind = c.products.get(options.product);
 		return kind === undefined || kind === "none" ? -1 : BUMPS.indexOf(kind);
 	};
-	const when = (c: ChangeFile) => options.added?.get(c.name) ?? Number.POSITIVE_INFINITY;
+	const when = (c: ChangeFile) =>
+		options.added?.get(c.name) ?? Number.POSITIVE_INFINITY;
 	return [...options.changes].sort(
 		(a, b) =>
 			size(b) - size(a) ||
@@ -59,13 +69,16 @@ export const renderSection = (options: {
 	// formatters (Oxfmt, Prettier) write it, so the changelog passes a format check.
 	const notes = options.changes.map((c, i) => {
 		const text = bullet(c.note);
-		return i < options.changes.length - 1 && text.includes("\n\n") ? `${text}\n` : text;
+		return i < options.changes.length - 1 && text.includes("\n\n")
+			? `${text}\n`
+			: text;
 	});
 	return `## ${options.version} (${options.date})\n\n${notes.join("\n")}\n`;
 };
 
 /** charlotte's own section heading: `## 1.2.0 (2026-12-12)`. Other styles aren't parsed. */
-const OWN_HEADING = /^## \d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)? \(\d{4}-\d{2}-\d{2}\)$/m;
+const OWN_HEADING =
+	/^## \d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)? \(\d{4}-\d{2}-\d{2}\)$/m;
 
 /** The note under the divider; charlotte finds the divider by it. */
 export const DIVIDER_NOTE =
@@ -75,16 +88,21 @@ const DIVIDER = `---\n\n_${DIVIDER_NOTE}_`;
 
 /** Where the divider starts (its `---` line), or `undefined` when the file has none. */
 const dividerAt = (text: string): number | undefined => {
-	const note = text.search(new RegExp(`^[_*]?${DIVIDER_NOTE.replaceAll(".", "\\.")}`, "m"));
+	const note = text.search(
+		new RegExp(`^[_*]?${DIVIDER_NOTE.replaceAll(".", "\\.")}`, "m"),
+	);
 	if (note === -1) return undefined;
 	// The rule is the last line before the note, blank lines apart; a formatter may have written it as *** or ___.
 	const before = text.slice(0, note).trimEnd();
 	const lastLine = before.slice(before.lastIndexOf("\n") + 1);
-	return /^(?:-{3,}|\*{3,}|_{3,})$/.test(lastLine.trim()) ? before.length - lastLine.length : note;
+	return /^(?:-{3,}|\*{3,}|_{3,})$/.test(lastLine.trim())
+		? before.length - lastLine.length
+		: note;
 };
 
 /** The part of a changelog charlotte reads: above the divider, or all of it. */
-const ownPart = (changelog: string): string => changelog.slice(0, dividerAt(changelog));
+const ownPart = (changelog: string): string =>
+	changelog.slice(0, dividerAt(changelog));
 
 /**
  * Puts a section under the file's title, creating the file's text when it is
@@ -102,7 +120,11 @@ export const prependSection = (options: {
 	const divider = dividerAt(existing);
 	const own = existing.slice(0, divider);
 	const firstSection = own.search(/^## /m);
-	if (divider === undefined && firstSection !== -1 && own.search(OWN_HEADING) !== firstSection) {
+	if (
+		divider === undefined &&
+		firstSection !== -1 &&
+		own.search(OWN_HEADING) !== firstSection
+	) {
 		// Adopting: keep the title line on top, and put everything after it below the divider.
 		const title = /^# .*$/m.exec(existing);
 		const head = title && title.index === 0 ? title[0] : "";
@@ -120,9 +142,14 @@ export const prependSection = (options: {
 };
 
 /** The body of one version's section, for release notes; `undefined` when absent. Reads above the divider only. */
-export const sectionFor = (changelog: string, version: string): string | undefined => {
+export const sectionFor = (
+	changelog: string,
+	version: string,
+): string | undefined => {
 	const lines = ownPart(changelog).trimEnd().split(/\r?\n/);
-	const start = lines.findIndex((l) => l.startsWith(`## ${version} `) || l === `## ${version}`);
+	const start = lines.findIndex(
+		(l) => l.startsWith(`## ${version} `) || l === `## ${version}`,
+	);
 	if (start === -1) return undefined;
 	const end = lines.findIndex((l, i) => i > start && l.startsWith("## "));
 	return lines
@@ -135,7 +162,10 @@ export const sectionFor = (changelog: string, version: string): string | undefin
  * The sections of `version`'s pre-releases, newest first, as `### <version>`
  * blocks: a full release's notes carry its whole cycle. Empty for a pre-release.
  */
-export const prereleaseSections = (changelog: string, version: string): string[] => {
+export const prereleaseSections = (
+	changelog: string,
+	version: string,
+): string[] => {
 	if (version.includes("-")) return [];
 	const heading = new RegExp(`^## (${version.replaceAll(".", "\\.")}-\\S+)`);
 	return ownPart(changelog)
@@ -143,6 +173,8 @@ export const prereleaseSections = (changelog: string, version: string): string[]
 		.flatMap((line) => {
 			const pre = heading.exec(line)?.[1];
 			const body = pre === undefined ? undefined : sectionFor(changelog, pre);
-			return pre === undefined || body === undefined ? [] : [`### ${pre}\n\n${body}`];
+			return pre === undefined || body === undefined
+				? []
+				: [`### ${pre}\n\n${body}`];
 		});
 };

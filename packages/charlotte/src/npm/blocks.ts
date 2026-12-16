@@ -7,25 +7,39 @@ const Manifest = Schema.Struct({
 	name: Schema.String.check(Schema.isNonEmpty()),
 	version: Schema.String.check(Schema.isNonEmpty()),
 });
-const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest));
+const decodeManifest = Schema.decodeUnknownEffect(
+	Schema.fromJsonString(Manifest),
+);
 
 export const readPackage = (dir: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const file = path.join(dir, "package.json");
-		const text = yield* fs.readFileString(file).pipe(Effect.mapError((e) => fail(e.message)));
-		return yield* decodeManifest(text).pipe(Effect.mapError((e) => fail(`${file}: ${e.message}`)));
+		const text = yield* fs
+			.readFileString(file)
+			.pipe(Effect.mapError((e) => fail(e.message)));
+		return yield* decodeManifest(text).pipe(
+			Effect.mapError((e) => fail(`${file}: ${e.message}`)),
+		);
 	});
 
-export const checkVersion = (options: { readonly dir: string; readonly version: string }) =>
+export const checkVersion = (options: {
+	readonly dir: string;
+	readonly version: string;
+}) =>
 	Effect.gen(function* () {
 		const { version } = yield* readPackage(options.dir);
 		if (version !== options.version)
-			return yield* fail(`${options.dir}/package.json is ${version}, not ${options.version}`);
+			return yield* fail(
+				`${options.dir}/package.json is ${version}, not ${options.version}`,
+			);
 	});
 
-export const checkUnpublished = (options: { readonly name: string; readonly version: string }) =>
+export const checkUnpublished = (options: {
+	readonly name: string;
+	readonly version: string;
+}) =>
 	Effect.gen(function* () {
 		const id = `${options.name}@${options.version}`;
 		const view = yield* capture(["npm", "view", id, "version"]);
@@ -46,8 +60,9 @@ export const pack = (options: {
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const io = <A, E extends { readonly message: string }, R>(e: Effect.Effect<A, E, R>) =>
-			Effect.mapError(e, (x) => fail(x.message));
+		const io = <A, E extends { readonly message: string }, R>(
+			e: Effect.Effect<A, E, R>,
+		) => Effect.mapError(e, (x) => fail(x.message));
 		const manifestPath = path.join(options.dir, "package.json");
 		const original = yield* io(fs.readFileString(manifestPath));
 		const manifest = JSON.parse(original) as Record<string, unknown>;
@@ -70,17 +85,27 @@ export const pack = (options: {
 		);
 		const [tarball] = made;
 		if (tarball === undefined || made.length > 1)
-			return yield* fail(`expected one tarball from packing, found ${made.length}`);
+			return yield* fail(
+				`expected one tarball from packing, found ${made.length}`,
+			);
 		return path.join(options.destination, tarball);
 	});
 
 /** Refuses a `workspace:` or `catalog:` version left in the packed package.json. */
 export const checkPackedVersions = (tarball: string) =>
 	Effect.gen(function* () {
-		const packed = yield* capture(["tar", "-xOzf", tarball, "package/package.json"]);
-		if (packed.exitCode !== 0) return yield* fail(`couldn't read ${tarball}: ${packed.stderr}`);
+		const packed = yield* capture([
+			"tar",
+			"-xOzf",
+			tarball,
+			"package/package.json",
+		]);
+		if (packed.exitCode !== 0)
+			return yield* fail(`couldn't read ${tarball}: ${packed.stderr}`);
 		if (/"(?:workspace|catalog):/.test(packed.stdout))
-			return yield* fail("a workspace: or catalog: version is left in the packed package.json");
+			return yield* fail(
+				"a workspace: or catalog: version is left in the packed package.json",
+			);
 	});
 
 /**
@@ -110,7 +135,10 @@ export const tryTarball = (options: {
 			)
 			.pipe(Effect.mapError((e) => fail(e.message)));
 		const cwd = options.dir;
-		yield* exec(["npm", "install", "--no-audit", "--no-fund", options.tarball], { cwd });
+		yield* exec(
+			["npm", "install", "--no-audit", "--no-fund", options.tarball],
+			{ cwd },
+		);
 		const id = JSON.stringify(options.name);
 		const names = options.exports ?? [];
 		const loaded = names.length > 0 ? ` with ${names.join(", ")}` : "";
@@ -128,7 +156,11 @@ export const tryTarball = (options: {
 							"-e",
 							`const m = await import(${id}); ${check("esm", "Imported")}`,
 						]
-					: ["node", "-e", `const m = require(${id}); ${check("cjs", "Required")}`],
+					: [
+							"node",
+							"-e",
+							`const m = require(${id}); ${check("cjs", "Required")}`,
+						],
 				{ cwd },
 			);
 		if (options.smoke !== undefined) yield* exec(options.smoke, { cwd });
@@ -138,7 +170,8 @@ export const tryTarball = (options: {
 export const distTag = (options: {
 	readonly prerelease: string;
 	readonly prereleaseTag?: string | undefined;
-}) => (options.prerelease === "" ? "latest" : (options.prereleaseTag ?? "next"));
+}) =>
+	options.prerelease === "" ? "latest" : (options.prereleaseTag ?? "next");
 
 export const publish = (options: {
 	readonly tarball: string;
@@ -158,7 +191,11 @@ export const publish = (options: {
 		options.access ?? "public",
 		"--tag",
 		options.tag,
-		...(options.dryRun ? ["--dry-run"] : options.provenance ? ["--provenance"] : []),
+		...(options.dryRun
+			? ["--dry-run"]
+			: options.provenance
+				? ["--provenance"]
+				: []),
 		...(options.args ?? []),
 	]);
 
@@ -191,7 +228,8 @@ export const publishPackage = (o: PublishPackageOptions) =>
 			const path = yield* Path.Path;
 			const dir = path.resolve(o.package);
 			const { name, version } = yield* readPackage(dir);
-			if (o.version !== undefined) yield* checkVersion({ dir, version: o.version });
+			if (o.version !== undefined)
+				yield* checkVersion({ dir, version: o.version });
 			yield* checkUnpublished({ name, version });
 			if (o.build !== undefined) yield* exec(o.build);
 			const out = yield* fs
@@ -209,7 +247,10 @@ export const publishPackage = (o: PublishPackageOptions) =>
 			});
 			yield* publish({
 				tarball,
-				tag: distTag({ prerelease: o.prerelease ?? "", prereleaseTag: o.prereleaseTag }),
+				tag: distTag({
+					prerelease: o.prerelease ?? "",
+					prereleaseTag: o.prereleaseTag,
+				}),
 				access: o.access,
 				provenance: o.provenance,
 				dryRun: o.dryRun,

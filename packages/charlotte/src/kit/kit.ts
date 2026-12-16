@@ -13,7 +13,8 @@ export class StepFailed extends Schema.TaggedError<StepFailed>()("StepFailed", {
 	message: Schema.String,
 }) {}
 
-export const fail = (message: string): StepFailed => new StepFailed({ message });
+export const fail = (message: string): StepFailed =>
+	new StepFailed({ message });
 
 export interface RunOptions {
 	/** Where it runs; the current directory when left out. */
@@ -25,10 +26,15 @@ export interface RunOptions {
 /** A command as given in a config or on a command line: argv, or a string the shell runs. */
 export type CommandLine = string | readonly string[];
 
-const argv = (command: CommandLine): readonly [string, readonly string[], boolean] =>
-	typeof command === "string" ? [command, [], true] : [command[0] ?? "", command.slice(1), false];
+const argv = (
+	command: CommandLine,
+): readonly [string, readonly string[], boolean] =>
+	typeof command === "string"
+		? [command, [], true]
+		: [command[0] ?? "", command.slice(1), false];
 
-const show = (command: CommandLine) => (typeof command === "string" ? command : command.join(" "));
+const show = (command: CommandLine) =>
+	typeof command === "string" ? command : command.join(" ");
 
 /** Runs with the terminal's output; a non-zero exit fails. */
 export const exec = (command: CommandLine, options: RunOptions = {}) =>
@@ -51,7 +57,8 @@ export const exec = (command: CommandLine, options: RunOptions = {}) =>
 				return yield* handle.exitCode;
 			}),
 		).pipe(Effect.mapError((e) => fail(`${show(command)}: ${e.message}`)));
-		if (Number(exitCode) !== 0) return yield* fail(`${show(command)} exited ${Number(exitCode)}`);
+		if (Number(exitCode) !== 0)
+			return yield* fail(`${show(command)} exited ${Number(exitCode)}`);
 	});
 
 /** Runs and collects the output; a non-zero exit is a result. */
@@ -67,7 +74,9 @@ export const capture = (command: readonly string[], options: RunOptions = {}) =>
 export const runBlock = async <A>(
 	effect: Effect.Effect<A, StepFailed, NodeServices.NodeServices>,
 ): Promise<A> => {
-	const exit = await Effect.runPromiseExit(effect.pipe(Effect.provide(NodeServices.layer)));
+	const exit = await Effect.runPromiseExit(
+		effect.pipe(Effect.provide(NodeServices.layer)),
+	);
 	if (Exit.isSuccess(exit)) return exit.value;
 	const error = Cause.squash(exit.cause);
 	throw new Error(error instanceof Error ? error.message : String(error));

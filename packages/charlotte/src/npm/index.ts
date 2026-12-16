@@ -16,12 +16,16 @@ export { distTag } from "./blocks";
 export const readPackage = (dir: string) => runBlock(blocks.readPackage(dir));
 
 /** Rejects unless `<dir>/package.json` holds `version`. */
-export const checkVersion = (options: { readonly dir: string; readonly version: string }) =>
-	runBlock(blocks.checkVersion(options));
+export const checkVersion = (options: {
+	readonly dir: string;
+	readonly version: string;
+}) => runBlock(blocks.checkVersion(options));
 
 /** Rejects when `name@version` is already on npm. */
-export const checkUnpublished = (options: { readonly name: string; readonly version: string }) =>
-	runBlock(blocks.checkUnpublished(options));
+export const checkUnpublished = (options: {
+	readonly name: string;
+	readonly version: string;
+}) => runBlock(blocks.checkUnpublished(options));
 
 /** Packs without devDependencies, with npm or Bun (which writes out `catalog:` and `workspace:` versions); resolves with the tarball's path. */
 export const pack = (options: {

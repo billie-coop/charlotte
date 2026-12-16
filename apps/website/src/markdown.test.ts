@@ -22,12 +22,16 @@ describe("splitReadme", () => {
 	});
 
 	it("ignores headings inside code blocks", () => {
-		const { pages } = splitReadme("Intro\n\n```md\n## Not a page\n```\n\n## Page\n\nText");
+		const { pages } = splitReadme(
+			"Intro\n\n```md\n## Not a page\n```\n\n## Page\n\nText",
+		);
 		expect(pages.map((p) => p.title)).toEqual(["Introduction", "Page"]);
 	});
 
 	it("numbers a repeated heading's anchor the way GitHub does", () => {
-		const { anchors } = splitReadme("## Rules\n\nA\n\n## Deploys\n\n### Rules\n\nB");
+		const { anchors } = splitReadme(
+			"## Rules\n\nA\n\n## Deploys\n\n### Rules\n\nB",
+		);
 		expect(anchors.get("rules")).toBe("rules");
 		expect(anchors.get("rules-1")).toBe("deploys/rules");
 	});

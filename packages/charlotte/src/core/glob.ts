@@ -5,7 +5,8 @@
  * starts with `!` leaves out what it matches, whatever its place in the list.
  */
 
-const escapeRegExp = (s: string): string => s.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (s: string): string =>
+	s.replace(/[.+^${}()|[\]\\]/g, "\\$&");
 
 const toRegExp = (pattern: string): RegExp => {
 	const clean = pattern.replace(/^\.\//, "").replace(/\/$/, "");
@@ -27,6 +28,9 @@ const toRegExp = (pattern: string): RegExp => {
 export const isNegated = (pattern: string): boolean => pattern.startsWith("!");
 
 /** A path matches when a pattern matches it and no `!pattern` does. */
-export const matchesAny = (path: string, patterns: readonly string[]): boolean =>
+export const matchesAny = (
+	path: string,
+	patterns: readonly string[],
+): boolean =>
 	patterns.some((p) => !isNegated(p) && toRegExp(p).test(path)) &&
 	!patterns.some((p) => isNegated(p) && toRegExp(p.slice(1)).test(path));

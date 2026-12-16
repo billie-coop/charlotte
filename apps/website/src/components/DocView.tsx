@@ -18,7 +18,10 @@ function Sidebar({ pageId, activeId }: { pageId: string; activeId: string }) {
 		<ul className="doc-sidebar">
 			{DOC_PAGES.map((page) => (
 				<li key={page.id}>
-					<a href={`#${page.id}`} aria-current={page.id === pageId ? "page" : undefined}>
+					<a
+						href={`#${page.id}`}
+						aria-current={page.id === pageId ? "page" : undefined}
+					>
 						{page.title}
 					</a>
 					{page.id === pageId && toc.length > 0 && (
@@ -45,11 +48,20 @@ function Sidebar({ pageId, activeId }: { pageId: string; activeId: string }) {
  * One docs page: an h2 section of charlotte's README, with the page list and
  * its sections in a sidebar. Sections link as `#<page>/<section>`.
  */
-export function DocView({ pageId, section }: { pageId: string; section: string | undefined }) {
+export function DocView({
+	pageId,
+	section,
+}: {
+	pageId: string;
+	section: string | undefined;
+}) {
 	const articleRef = useRef<HTMLElement>(null);
 	const [activeId, setActiveId] = useState("");
 	const page = findPage(pageId);
-	const rendered = useMemo(() => (page ? renderPage(page, DOCS.anchors) : undefined), [page]);
+	const rendered = useMemo(
+		() => (page ? renderPage(page, DOCS.anchors) : undefined),
+		[page],
+	);
 
 	useEffect(() => {
 		scrollTo(section);

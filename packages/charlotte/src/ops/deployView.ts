@@ -10,7 +10,9 @@ const short = (commit: string) => commit.slice(0, 12);
 /** A command as you'd type it in a shell: arguments with spaces or quotes in single quotes. */
 export const commandText = (command: readonly string[]): string =>
 	command
-		.map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`))
+		.map((arg) =>
+			/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`,
+		)
 		.join(" ");
 
 /** "850 ms", "12 s", "1 min 23 s", "1 h 2 min". */
@@ -47,7 +49,10 @@ const table = (rows: readonly Row[], color: boolean) => {
 
 /** Before the command: what is deployed where, from which commit, and each check with its result. */
 export const renderPlan = (plan: DeployPlan, color: boolean): string => {
-	const mode = [plan.dryRun ? "dry run" : "", plan.recordOnly ? "record only" : ""]
+	const mode = [
+		plan.dryRun ? "dry run" : "",
+		plan.recordOnly ? "record only" : "",
+	]
 		.filter((m) => m !== "")
 		.join(", ");
 	const heading = `${EMOJI.deploy} ${paint("charlotte deploy", "bold", color)}${mode ? ` (${mode})` : ""}  ${paint(what(plan), "bold", color)} → ${plan.environment}, target ${plan.target}`;
@@ -88,9 +93,19 @@ export const renderPlan = (plan: DeployPlan, color: boolean): string => {
 									label: "runs",
 									value: `CHARLOTTE_DRY_RUN=1 ${commandText(plan.command)}`,
 								}
-							: { mark: EMOJI.start, label: "would run", value: commandText(plan.command) },
+							: {
+									mark: EMOJI.start,
+									label: "would run",
+									value: commandText(plan.command),
+								},
 					...(plan.ref
-						? [{ mark: EMOJI.ref, label: "would move", value: `${plan.ref}  ${movement(plan)}` }]
+						? [
+								{
+									mark: EMOJI.ref,
+									label: "would move",
+									value: `${plan.ref}  ${movement(plan)}`,
+								},
+							]
 						: []),
 					...(plan.recordPath
 						? [

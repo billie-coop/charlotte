@@ -44,7 +44,9 @@ Times follow your time zone when you travel.
 
 ```json
 {
-	"release": { "command": ["npx", "--no-install", "charlotte-github", "release"] },
+	"release": {
+		"command": ["npx", "--no-install", "charlotte-github", "release"]
+	},
 	"timeZone": "America/Vancouver",
 	"products": {
 		"calendar": {
@@ -105,7 +107,11 @@ A `json` version file with a `value` holds something made from the version rathe
 	"key": "buildNumber",
 	"value": "{sdk}{major:3}{minor:2}{patch:2}",
 	"inputs": {
-		"sdk": { "file": "apps/app/package.json", "key": "dependencies.sdk", "part": "major" }
+		"sdk": {
+			"file": "apps/app/package.json",
+			"key": "dependencies.sdk",
+			"part": "major"
+		}
 	},
 	"increasing": true
 }
@@ -337,9 +343,17 @@ import {
 const env = deployEnv();
 const { name, version } = await readPackage("packages/calendar-kit");
 await checkUnpublished({ name, version });
-const tarball = await pack({ dir: "packages/calendar-kit", destination: "out", tool: "bun" });
+const tarball = await pack({
+	dir: "packages/calendar-kit",
+	destination: "out",
+	tool: "bun",
+});
 await tryTarball({ tarball, name, dir: "out/try", imports: ["esm"] });
-await publish({ tarball, tag: env.prerelease ? "next" : "latest", dryRun: env.dryRun });
+await publish({
+	tarball,
+	tag: env.prerelease ? "next" : "latest",
+	dryRun: env.dryRun,
+});
 ```
 
 ### A GitHub workflow
@@ -542,10 +556,16 @@ import { createFingerprintAsync } from "@expo/fingerprint";
 
 const fingerprint = await createFingerprintAsync(process.argv[2]);
 const sources = fingerprint.sources
-	.map((s) => ({ id: s.type === "contents" ? s.id : (s.filePath ?? s.name), hash: s.hash ?? "" }))
+	.map((s) => ({
+		id: s.type === "contents" ? s.id : (s.filePath ?? s.name),
+		hash: s.hash ?? "",
+	}))
 	.sort((a, b) => a.id.localeCompare(b.id));
 console.log(
-	[`${fingerprint.hash}  (whole app)`, ...sources.map((s) => `${s.hash}  ${s.id}`)].join("\n"),
+	[
+		`${fingerprint.hash}  (whole app)`,
+		...sources.map((s) => `${s.hash}  ${s.id}`),
+	].join("\n"),
 );
 ```
 

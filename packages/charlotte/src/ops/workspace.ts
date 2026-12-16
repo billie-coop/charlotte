@@ -18,7 +18,11 @@ export const readFile = Effect.fnUntraced(function* (relative: string) {
 	const path = yield* absolute(relative);
 	return yield* fs
 		.readFileString(path)
-		.pipe(Effect.mapError((e) => new FileError({ path: relative, message: e.message })));
+		.pipe(
+			Effect.mapError(
+				(e) => new FileError({ path: relative, message: e.message }),
+			),
+		);
 });
 
 export const readFileIfExists = Effect.fnUntraced(function* (relative: string) {
@@ -26,20 +30,35 @@ export const readFileIfExists = Effect.fnUntraced(function* (relative: string) {
 	const path = yield* absolute(relative);
 	const exists = yield* fs
 		.exists(path)
-		.pipe(Effect.mapError((e) => new FileError({ path: relative, message: e.message })));
+		.pipe(
+			Effect.mapError(
+				(e) => new FileError({ path: relative, message: e.message }),
+			),
+		);
 	return exists ? yield* readFile(relative) : undefined;
 });
 
-export const writeFile = Effect.fnUntraced(function* (relative: string, contents: string) {
+export const writeFile = Effect.fnUntraced(function* (
+	relative: string,
+	contents: string,
+) {
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* absolute(relative);
 	const dir = (yield* Path.Path).dirname(path);
 	yield* fs
 		.makeDirectory(dir, { recursive: true })
-		.pipe(Effect.mapError((e) => new FileError({ path: relative, message: e.message })));
+		.pipe(
+			Effect.mapError(
+				(e) => new FileError({ path: relative, message: e.message }),
+			),
+		);
 	yield* fs
 		.writeFileString(path, contents)
-		.pipe(Effect.mapError((e) => new FileError({ path: relative, message: e.message })));
+		.pipe(
+			Effect.mapError(
+				(e) => new FileError({ path: relative, message: e.message }),
+			),
+		);
 });
 
 export const removeFile = Effect.fnUntraced(function* (relative: string) {
@@ -47,17 +66,27 @@ export const removeFile = Effect.fnUntraced(function* (relative: string) {
 	const path = yield* absolute(relative);
 	yield* fs
 		.remove(path)
-		.pipe(Effect.mapError((e) => new FileError({ path: relative, message: e.message })));
+		.pipe(
+			Effect.mapError(
+				(e) => new FileError({ path: relative, message: e.message }),
+			),
+		);
 });
 
-const decodeConfig = Schema.decodeUnknownEffect(Schema.fromJsonString(CharlotteConfig));
+const decodeConfig = Schema.decodeUnknownEffect(
+	Schema.fromJsonString(CharlotteConfig),
+);
 
 export const loadConfig = Effect.fnUntraced(function* () {
 	const text = yield* readFileIfExists(CONFIG_PATH);
 	if (text === undefined)
-		return yield* new ConfigError({ message: `no ${CONFIG_PATH} in this repository` });
+		return yield* new ConfigError({
+			message: `no ${CONFIG_PATH} in this repository`,
+		});
 	const config = yield* decodeConfig(text).pipe(
-		Effect.mapError((e) => new ConfigError({ message: `${CONFIG_PATH}: ${e.message}` })),
+		Effect.mapError(
+			(e) => new ConfigError({ message: `${CONFIG_PATH}: ${e.message}` }),
+		),
 	);
 	for (const id of Object.keys(config.products)) {
 		if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
@@ -67,17 +96,24 @@ export const loadConfig = Effect.fnUntraced(function* () {
 	}
 	const problems = [
 		...(config.timeZone !== undefined && !isTimeZone(config.timeZone)
-			? [`timeZone "${config.timeZone}" is not an IANA time zone, such as America/Vancouver`]
+			? [
+					`timeZone "${config.timeZone}" is not an IANA time zone, such as America/Vancouver`,
+				]
 			: []),
 		...releaseConfigProblems(config),
 		...deployConfigProblems(config),
 	];
 	if (problems.length > 0)
-		return yield* new ConfigError({ message: `${CONFIG_PATH}: ${problems.join("; ")}` });
+		return yield* new ConfigError({
+			message: `${CONFIG_PATH}: ${problems.join("; ")}`,
+		});
 	return config;
 });
 
-export const productOf = Effect.fnUntraced(function* (config: CharlotteConfig, id: string) {
+export const productOf = Effect.fnUntraced(function* (
+	config: CharlotteConfig,
+	id: string,
+) {
 	const product = config.products[id];
 	if (!product)
 		return yield* new ConfigError({
@@ -92,16 +128,26 @@ export const readChanges = Effect.fnUntraced(function* () {
 	const dir = yield* absolute(CHANGES_DIR);
 	const exists = yield* fs
 		.exists(dir)
-		.pipe(Effect.mapError((e) => new FileError({ path: CHANGES_DIR, message: e.message })));
+		.pipe(
+			Effect.mapError(
+				(e) => new FileError({ path: CHANGES_DIR, message: e.message }),
+			),
+		);
 	if (!exists) return [];
 	const names = yield* fs
 		.readDirectory(dir)
-		.pipe(Effect.mapError((e) => new FileError({ path: CHANGES_DIR, message: e.message })));
+		.pipe(
+			Effect.mapError(
+				(e) => new FileError({ path: CHANGES_DIR, message: e.message }),
+			),
+		);
 	const results: ParseResult[] = [];
 	for (const name of names
 		.filter((n) => n.endsWith(".md") && n.toLowerCase() !== "readme.md")
 		.sort()) {
-		results.push(parseChangeFile(name, yield* readFile(`${CHANGES_DIR}/${name}`)));
+		results.push(
+			parseChangeFile(name, yield* readFile(`${CHANGES_DIR}/${name}`)),
+		);
 	}
 	return results;
 });

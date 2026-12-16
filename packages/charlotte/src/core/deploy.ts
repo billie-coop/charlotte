@@ -19,8 +19,18 @@ import {
 	stepOf,
 	stepsOf,
 } from "../config";
-import { compareVersions, formatVersion, parseVersion, type Version } from "./semver";
-import { placeholdersOf, renderTemplate, VERSION_PLACEHOLDERS, versionValues } from "./template";
+import {
+	compareVersions,
+	formatVersion,
+	parseVersion,
+	type Version,
+} from "./semver";
+import {
+	placeholdersOf,
+	renderTemplate,
+	VERSION_PLACEHOLDERS,
+	versionValues,
+} from "./template";
 
 /** Made from a product's own stages, so they mean nothing compared across products. */
 const STAGE_PLACEHOLDERS: readonly string[] = ["preStage", "preNumber"];
@@ -36,7 +46,10 @@ export interface DeploySettings {
 	readonly checkDependencies: boolean;
 }
 
-export const settingsFor = (environment: Environment, step: DeployStep): DeploySettings => {
+export const settingsFor = (
+	environment: Environment,
+	step: DeployStep,
+): DeploySettings => {
 	const deploys = step.deploys ?? environment.deploys;
 	const rollback = step.rollback ?? environment.rollback;
 	return {
@@ -83,7 +96,10 @@ export const DeployFile = Schema.Struct({
 	schemaVersion: Schema.Literal(1),
 	product: NonEmpty,
 	/** By target, then by environment. */
-	targets: Schema.Record(Schema.String, Schema.Record(Schema.String, DeployRecord)),
+	targets: Schema.Record(
+		Schema.String,
+		Schema.Record(Schema.String, DeployRecord),
+	),
 });
 export type DeployFile = typeof DeployFile.Type;
 
@@ -120,16 +136,23 @@ export const resolveTarget = (options: {
 	readonly id: string;
 	readonly product: Product;
 	readonly target: string | undefined;
-}): { readonly name: string; readonly target: DeployTarget } | { readonly refused: string } => {
+}):
+	| { readonly name: string; readonly target: DeployTarget }
+	| { readonly refused: string } => {
 	const targets = options.product.deploy ?? {};
 	const names = Object.keys(targets);
-	if (names.length === 0) return { refused: `${options.id} has no deploy in the config` };
+	if (names.length === 0)
+		return { refused: `${options.id} has no deploy in the config` };
 	const name = options.target ?? (names.length === 1 ? names[0] : undefined);
 	if (name === undefined)
-		return { refused: `${options.id} deploys ${names.join(", ")}: name one with --target` };
+		return {
+			refused: `${options.id} deploys ${names.join(", ")}: name one with --target`,
+		};
 	const target = targets[name];
 	if (!target)
-		return { refused: `${options.id} has no "${name}" target; it has ${names.join(", ")}` };
+		return {
+			refused: `${options.id} has no "${name}" target; it has ${names.join(", ")}`,
+		};
 	return { name, target };
 };
 
@@ -143,13 +166,19 @@ export const deployConfigProblems = (config: CharlotteConfig): string[] => {
 				`environment "${name}": a name is lower-case letters, digits and dashes, starting with a letter or digit`,
 			);
 		if (env.deploys === "release" && env.rollback === undefined)
-			problems.push(`environment ${name} deploys releases, so it needs rollback`);
+			problems.push(
+				`environment ${name} deploys releases, so it needs rollback`,
+			);
 		if (env.deploys !== "release" && env.rollback !== undefined)
-			problems.push(`environment ${name}: rollback is for an environment that deploys releases`);
+			problems.push(
+				`environment ${name}: rollback is for an environment that deploys releases`,
+			);
 		if (env.record !== "file" && env.recordOnly)
 			problems.push(`environment ${name}: recordOnly needs record "file"`);
 		if (env.record !== "file" && env.checkDependencies)
-			problems.push(`environment ${name}: checkDependencies needs record "file"`);
+			problems.push(
+				`environment ${name}: checkDependencies needs record "file"`,
+			);
 	}
 	const deploying = Object.values(config.products).some(
 		(p) => Object.keys(p.deploy ?? {}).length > 0,
@@ -177,33 +206,64 @@ export const deployConfigProblems = (config: CharlotteConfig): string[] => {
 					continue;
 				}
 				const deploys = step.deploys ?? env.deploys;
-				if (deploys === "release" && (step.rollback ?? env.rollback) === undefined)
-					problems.push(`${id} ${name} ${envName} deploys releases, so it needs rollback`);
+				if (
+					deploys === "release" &&
+					(step.rollback ?? env.rollback) === undefined
+				)
+					problems.push(
+						`${id} ${name} ${envName} deploys releases, so it needs rollback`,
+					);
 				if (deploys !== "release" && step.rollback !== undefined)
-					problems.push(`${id} ${name} ${envName}: rollback is for a step that deploys releases`);
+					problems.push(
+						`${id} ${name} ${envName}: rollback is for a step that deploys releases`,
+					);
 			}
 			for (const dep of target.dependsOn ?? []) {
 				const depId = dep.product ?? id;
-				if (dep.product === undefined && (dep.target === undefined || dep.target === name)) {
-					problems.push(`${id} ${name}: a dependency on another of its own targets names it`);
+				if (
+					dep.product === undefined &&
+					(dep.target === undefined || dep.target === name)
+				) {
+					problems.push(
+						`${id} ${name}: a dependency on another of its own targets names it`,
+					);
 					continue;
 				}
 				const other = config.products[depId];
 				if (!other) {
-					problems.push(`${id} ${name} depends on "${depId}", which is not a product`);
+					problems.push(
+						`${id} ${name} depends on "${depId}", which is not a product`,
+					);
 					continue;
 				}
-				const resolved = resolveTarget({ id: depId, product: other, target: dep.target });
-				if ("refused" in resolved) problems.push(`${id} ${name} depends on ${resolved.refused}`);
-				if (dep.atLeast !== undefined && parseVersion(dep.atLeast) === undefined)
-					problems.push(`${id} ${name}: atLeast "${dep.atLeast}" is not a SemVer version`);
+				const resolved = resolveTarget({
+					id: depId,
+					product: other,
+					target: dep.target,
+				});
+				if ("refused" in resolved)
+					problems.push(`${id} ${name} depends on ${resolved.refused}`);
+				if (
+					dep.atLeast !== undefined &&
+					parseVersion(dep.atLeast) === undefined
+				)
+					problems.push(
+						`${id} ${name}: atLeast "${dep.atLeast}" is not a SemVer version`,
+					);
 				for (const [envName, step] of steps) {
 					const env = environments[envName];
 					if (!env?.checkDependencies) continue;
 					if ("target" in resolved && !stepOf(resolved.target, envName))
-						problems.push(`${id} ${name} depends on ${depId}, which has no ${envName} deploy`);
-					if (dep.match !== undefined && (step.deploys ?? env.deploys) !== "release")
-						problems.push(`${id} ${name}: match needs a deploy of a release tag in ${envName}`);
+						problems.push(
+							`${id} ${name} depends on ${depId}, which has no ${envName} deploy`,
+						);
+					if (
+						dep.match !== undefined &&
+						(step.deploys ?? env.deploys) !== "release"
+					)
+						problems.push(
+							`${id} ${name}: match needs a deploy of a release tag in ${envName}`,
+						);
 				}
 				if (dep.match !== undefined) {
 					for (const placeholder of placeholdersOf(dep.match))
@@ -272,48 +332,63 @@ const rendered = (template: string, version: Version): string | undefined => {
 	return result._tag === "Rendered" ? result.text : undefined;
 };
 
-const pass = (name: string, detail: string): DeployCheck => ({ name, ok: true, detail });
-const fail = (name: string, detail: string): DeployCheck => ({ name, ok: false, detail });
+const pass = (name: string, detail: string): DeployCheck => ({
+	name,
+	ok: true,
+	detail,
+});
+const fail = (name: string, detail: string): DeployCheck => ({
+	name,
+	ok: false,
+	detail,
+});
 
 /** Each dependency checked against what's live in the same environment. */
-const dependencyChecks = (facts: DeployFacts, deploying: Version | undefined): DeployCheck[] =>
-	(facts.settings.checkDependencies ? (facts.dependsOn ?? []) : []).flatMap((dep, i) => {
-		const live = facts.dependencies[i];
-		const product = dep.product ?? facts.id;
-		const name = dep.target ? `${product} ${dep.target}` : product;
-		if (!live)
-			return [
-				fail(
-					name,
-					`needs ${name} live in ${facts.environment} first; it has no ${facts.environment} record`,
-				),
-			];
-		const have = live.version === undefined ? undefined : parseVersion(live.version);
-		const liveText = live.version ?? "an untagged commit";
-		const checks: DeployCheck[] = [];
-		const want = dep.atLeast === undefined ? undefined : parseVersion(dep.atLeast);
-		if (want)
-			checks.push(
-				have && compareVersions(have, want) >= 0
-					? pass(name, `${liveText} live, needs ${dep.atLeast} or newer`)
-					: fail(
-							name,
-							`needs ${name} at ${dep.atLeast} or newer in ${facts.environment}; ${liveText} is live`,
-						),
-			);
-		if (dep.match !== undefined) {
-			const wanted = deploying && rendered(dep.match, deploying);
-			checks.push(
-				have && wanted !== undefined && rendered(dep.match, have) === wanted
-					? pass(name, `${liveText} live, matches ${wanted} (${dep.match})`)
-					: fail(
-							name,
-							`needs ${name} live at ${wanted ?? dep.match} (${dep.match}) in ${facts.environment}; ${liveText} is live`,
-						),
-			);
-		}
-		return checks.length > 0 ? checks : [pass(name, `${liveText} live`)];
-	});
+const dependencyChecks = (
+	facts: DeployFacts,
+	deploying: Version | undefined,
+): DeployCheck[] =>
+	(facts.settings.checkDependencies ? (facts.dependsOn ?? []) : []).flatMap(
+		(dep, i) => {
+			const live = facts.dependencies[i];
+			const product = dep.product ?? facts.id;
+			const name = dep.target ? `${product} ${dep.target}` : product;
+			if (!live)
+				return [
+					fail(
+						name,
+						`needs ${name} live in ${facts.environment} first; it has no ${facts.environment} record`,
+					),
+				];
+			const have =
+				live.version === undefined ? undefined : parseVersion(live.version);
+			const liveText = live.version ?? "an untagged commit";
+			const checks: DeployCheck[] = [];
+			const want =
+				dep.atLeast === undefined ? undefined : parseVersion(dep.atLeast);
+			if (want)
+				checks.push(
+					have && compareVersions(have, want) >= 0
+						? pass(name, `${liveText} live, needs ${dep.atLeast} or newer`)
+						: fail(
+								name,
+								`needs ${name} at ${dep.atLeast} or newer in ${facts.environment}; ${liveText} is live`,
+							),
+				);
+			if (dep.match !== undefined) {
+				const wanted = deploying && rendered(dep.match, deploying);
+				checks.push(
+					have && wanted !== undefined && rendered(dep.match, have) === wanted
+						? pass(name, `${liveText} live, matches ${wanted} (${dep.match})`)
+						: fail(
+								name,
+								`needs ${name} live at ${wanted ?? dep.match} (${dep.match}) in ${facts.environment}; ${liveText} is live`,
+							),
+				);
+			}
+			return checks.length > 0 ? checks : [pass(name, `${liveText} live`)];
+		},
+	);
 
 const decided = (
 	checks: readonly DeployCheck[],
@@ -341,17 +416,24 @@ export const deployDecision = (facts: DeployFacts): DeployDecision => {
 				: fail("from", `${facts.id} deploys to ${environment} only from CI`)
 			: pass("from", "anywhere");
 	// A deploy of any commit shows `from` only when it limits something.
-	const fromChecks = anyCommit && settings.from === "anywhere" && !facts.recordOnly ? [] : [from];
+	const fromChecks =
+		anyCommit && settings.from === "anywhere" && !facts.recordOnly
+			? []
+			: [from];
 	if (!from.ok) return decided(fromChecks);
 
-	if (anyCommit) return decided([...fromChecks, ...dependencyChecks(facts, undefined)]);
+	if (anyCommit)
+		return decided([...fromChecks, ...dependencyChecks(facts, undefined)]);
 
 	if (settings.deploys === "main") {
 		const mainHead = facts.mainHead ?? "";
 		return decided([
 			from,
 			facts.rollback
-				? fail("rollback", `${facts.id} deploys main's newest commit; it has no rollback`)
+				? fail(
+						"rollback",
+						`${facts.id} deploys main's newest commit; it has no rollback`,
+					)
 				: pass("rollback", "no"),
 			facts.head === mainHead
 				? pass("main", `this commit is the newest main`)
@@ -385,7 +467,10 @@ export const deployDecision = (facts: DeployFacts): DeployDecision => {
 		? settings.rollback !== "redeploy"
 			? fail("rollback", `${facts.id} can’t roll back`)
 			: isNewest
-				? fail("rollback", `${tagged.tag} is the newest release; --rollback is for an older one`)
+				? fail(
+						"rollback",
+						`${tagged.tag} is the newest release; --rollback is for an older one`,
+					)
 				: pass("rollback", `${tagged.tag} is older than ${newestTag}`)
 		: isNewest
 			? pass("newest", `${tagged.tag} is the newest release`)

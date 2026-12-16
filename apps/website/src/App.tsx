@@ -66,10 +66,16 @@ function NavBar({ route }: { route: Route }) {
 					<span>by Billie co-op</span>
 				</a>
 				<nav aria-label="Main navigation" className="site-nav">
-					<a href="#overview" aria-current={route.page === undefined ? "page" : undefined}>
+					<a
+						href="#overview"
+						aria-current={route.page === undefined ? "page" : undefined}
+					>
 						Overview
 					</a>
-					<a href={`#${FIRST_PAGE}`} aria-current={route.page ? "page" : undefined}>
+					<a
+						href={`#${FIRST_PAGE}`}
+						aria-current={route.page ? "page" : undefined}
+					>
 						Docs
 					</a>
 					<ThemeToggle />
@@ -89,7 +95,9 @@ function Footer() {
 				<a href="#overview" aria-current="true">
 					charlotte
 				</a>
-				<a href="https://billie-coop.github.io/space-elevator/">space-elevator</a>
+				<a href="https://billie-coop.github.io/space-elevator/">
+					space-elevator
+				</a>
 				<a href="https://billie-coop.github.io/serenity-now/">serenity-now</a>
 				<a href="https://billie-coop.github.io/hereabouts/">hereabouts</a>
 				<a href="https://billie-coop.github.io/seaq/">seaq</a>
@@ -115,7 +123,11 @@ export function App() {
 				Skip to content
 			</button>
 			<NavBar route={route} />
-			<main id="main-content" className="site-container site-main" tabIndex={-1}>
+			<main
+				id="main-content"
+				className="site-container site-main"
+				tabIndex={-1}
+			>
 				{route.page ? (
 					<DocView pageId={route.page} section={route.section} />
 				) : (

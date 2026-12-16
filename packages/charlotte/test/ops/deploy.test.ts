@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -8,7 +15,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { commandDeployerLayer } from "../../src/adapters/commandDeployer";
 import { processCommandsLayer } from "../../src/adapters/commands";
 import { gitRepoLayer } from "../../src/adapters/git";
-import { type DeployContext, type DeployEvent, deploy } from "../../src/ops/deploy";
+import {
+	type DeployContext,
+	type DeployEvent,
+	deploy,
+} from "../../src/ops/deploy";
 import { status } from "../../src/ops/inspect";
 import { environments } from "../environments";
 
@@ -51,8 +62,12 @@ const config = () => ({
 			versionFiles: [{ file: "apps/db/package.json", format: "json" }],
 			changelog: "apps/api/CHANGELOG.md",
 			deploy: {
-				migrations: { staging: { adapter: "command", command: logCommand(log) } },
-				functions: { staging: { adapter: "command", command: logCommand(log) } },
+				migrations: {
+					staging: { adapter: "command", command: logCommand(log) },
+				},
+				functions: {
+					staging: { adapter: "command", command: logCommand(log) },
+				},
 			},
 		},
 		feeds: {
@@ -77,7 +92,11 @@ const config = () => ({
 			deploy: {
 				site: {
 					staging: { adapter: "command", command: logCommand(log) },
-					production: { adapter: "command", command: logCommand(log), from: "ci" },
+					production: {
+						adapter: "command",
+						command: logCommand(log),
+						from: "ci",
+					},
 					dependsOn: [{ product: "db", atLeast: "1.1.0" }],
 				},
 			},
@@ -114,7 +133,8 @@ const remoteFile = (path: string) => {
 		return undefined;
 	}
 };
-const deployed = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
+const deployed = () =>
+	existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
 
 const layer = () => {
 	const repo = gitRepoLayer(dir);
@@ -125,7 +145,11 @@ const layer = () => {
 	).pipe(Layer.provideMerge(NodeServices.layer));
 };
 
-const ci: DeployContext = { inCi: true, actor: "ci-bot", runUrl: "https://ci/run/1" };
+const ci: DeployContext = {
+	inCi: true,
+	actor: "ci-bot",
+	runUrl: "https://ci/run/1",
+};
 const laptop: DeployContext = { inCi: false };
 
 const run = (options: {
@@ -191,7 +215,9 @@ const remoteRef = (ref: string) => {
 };
 const statusOf = async (fetch: boolean) => {
 	const exit = await Effect.runPromiseExit(
-		status({ remote: "origin", branch: "main", fetch }).pipe(Effect.provide(layer())),
+		status({ remote: "origin", branch: "main", fetch }).pipe(
+			Effect.provide(layer()),
+		),
 	);
 	if (!Exit.isSuccess(exit)) throw Cause.squash(exit.cause);
 	return exit.value;
@@ -203,17 +229,25 @@ const stagingStatus = async (fetch = true) =>
 			p.id,
 			p.refs &&
 				Object.fromEntries(
-					p.refs.filter((r) => r.environment === "staging").map((r) => [r.target, r.status]),
+					p.refs
+						.filter((r) => r.environment === "staging")
+						.map((r) => [r.target, r.status]),
 				),
 		]),
 	);
 
 describe("staging", () => {
 	it("deploys any commit, points the staging ref at it, and records no file", async () => {
-		const exit = await run({ product: "site", environment: "staging", context: laptop });
+		const exit = await run({
+			product: "site",
+			environment: "staging",
+			context: laptop,
+		});
 		expect(Exit.isSuccess(exit)).toBe(true);
 		expect(deployed()).toEqual([`staging ${git("rev-parse", "HEAD")}`]);
-		expect(remoteRef("refs/deploys/staging/site/site")).toBe(git("rev-parse", "HEAD"));
+		expect(remoteRef("refs/deploys/staging/site/site")).toBe(
+			git("rev-parse", "HEAD"),
+		);
 		expect(remoteFile(".charlotte/deploys/site.json")).toBeUndefined();
 	});
 
@@ -223,7 +257,9 @@ describe("staging", () => {
 		write("apps/site/page.html", "new\n");
 		commitAll("feature work");
 		await run({ product: "site", environment: "staging", context: laptop });
-		expect(remoteRef("refs/deploys/staging/site/site")).toBe(git("rev-parse", "HEAD"));
+		expect(remoteRef("refs/deploys/staging/site/site")).toBe(
+			git("rev-parse", "HEAD"),
+		);
 
 		git("checkout", "-q", "main");
 		await run({ product: "site", environment: "staging", context: laptop });
@@ -232,7 +268,11 @@ describe("staging", () => {
 
 	it("writes the ref to move for a later job in CI, and pushes nothing", async () => {
 		const out = join(root, "ref.json");
-		const exit = await run({ product: "site", environment: "staging", recordOut: out });
+		const exit = await run({
+			product: "site",
+			environment: "staging",
+			recordOut: out,
+		});
 		expect(Exit.isSuccess(exit)).toBe(true);
 		expect(remoteRef("refs/deploys/staging/site/site")).toBeUndefined();
 		expect(JSON.parse(readFileSync(out, "utf8"))).toEqual({
@@ -243,26 +283,51 @@ describe("staging", () => {
 
 	it("moves only the deployed target's ref", async () => {
 		const start = git("rev-parse", "HEAD");
-		await run({ product: "api", target: "migrations", environment: "staging", context: laptop });
+		await run({
+			product: "api",
+			target: "migrations",
+			environment: "staging",
+			context: laptop,
+		});
 		write("apps/api/x.sql", "select 1;\n");
 		commitAll("more");
-		await run({ product: "api", target: "functions", environment: "staging", context: laptop });
+		await run({
+			product: "api",
+			target: "functions",
+			environment: "staging",
+			context: laptop,
+		});
 		expect(remoteRef("refs/deploys/staging/api/migrations")).toBe(start);
-		expect(remoteRef("refs/deploys/staging/api/functions")).toBe(git("rev-parse", "HEAD"));
+		expect(remoteRef("refs/deploys/staging/api/functions")).toBe(
+			git("rev-parse", "HEAD"),
+		);
 	});
 
 	it("runs and moves nothing on a dry run", async () => {
-		await run({ product: "site", environment: "staging", dryRun: true, context: laptop });
+		await run({
+			product: "site",
+			environment: "staging",
+			dryRun: true,
+			context: laptop,
+		});
 		expect(deployed()).toEqual([]);
 		expect(remoteRef("refs/deploys/staging/site/site")).toBeUndefined();
 	});
 
 	it("moves nothing when the deploy fails", async () => {
 		const cfg = config();
-		cfg.products.site.deploy.site.staging.command = ["node", "-e", "process.exit(3)"];
+		cfg.products.site.deploy.site.staging.command = [
+			"node",
+			"-e",
+			"process.exit(3)",
+		];
 		write(".charlotte/config.json", JSON.stringify(cfg, null, 2));
 		commitAll("failing deploy");
-		const exit = await run({ product: "site", environment: "staging", context: laptop });
+		const exit = await run({
+			product: "site",
+			environment: "staging",
+			context: laptop,
+		});
 		expect(refusal(exit)).toContain("exited 3");
 		expect(remoteRef("refs/deploys/staging/site/site")).toBeUndefined();
 	});
@@ -272,13 +337,21 @@ describe("status", () => {
 	it("shows each staging commit, its branch when it isn’t on main, and how far behind main it is", async () => {
 		expect(await stagingStatus()).toEqual({
 			db: { migrations: { _tag: "NoDeploy" } },
-			api: { migrations: { _tag: "NoDeploy" }, functions: { _tag: "NoDeploy" } },
+			api: {
+				migrations: { _tag: "NoDeploy" },
+				functions: { _tag: "NoDeploy" },
+			},
 			feeds: undefined,
 			site: { site: { _tag: "NoDeploy" } },
 		});
 
 		const start = git("rev-parse", "HEAD");
-		await run({ product: "db", target: "migrations", environment: "staging", context: laptop });
+		await run({
+			product: "db",
+			target: "migrations",
+			environment: "staging",
+			context: laptop,
+		});
 		git("checkout", "-q", "-b", "feature");
 		write("apps/site/page.html", "new\n");
 		commitAll("feature work");
@@ -286,8 +359,18 @@ describe("status", () => {
 		await run({ product: "site", environment: "staging", context: laptop });
 		const feature = git("rev-parse", "HEAD");
 		expect(await stagingStatus()).toMatchObject({
-			db: { migrations: { _tag: "Compared", commit: start, onMain: true, behind: 0 } },
-			api: { migrations: { _tag: "NoDeploy" }, functions: { _tag: "NoDeploy" } },
+			db: {
+				migrations: {
+					_tag: "Compared",
+					commit: start,
+					onMain: true,
+					behind: 0,
+				},
+			},
+			api: {
+				migrations: { _tag: "NoDeploy" },
+				functions: { _tag: "NoDeploy" },
+			},
 			site: {
 				site: {
 					_tag: "Compared",
@@ -306,11 +389,22 @@ describe("status", () => {
 		expect(gitIn(clone, "for-each-ref", "refs/deploys")).toBe("");
 		dir = clone;
 		// Without --fetch it reads only what's local, and says when that was fetched.
-		expect(await stagingStatus(false)).toMatchObject({ db: { migrations: { _tag: "NoDeploy" } } });
+		expect(await stagingStatus(false)).toMatchObject({
+			db: { migrations: { _tag: "NoDeploy" } },
+		});
 		expect((await statusOf(false)).lastFetched).toBeUndefined();
 		expect(await stagingStatus()).toMatchObject({
-			db: { migrations: { _tag: "Compared", commit: start, onMain: true, behind: 1 } },
-			site: { site: { _tag: "Compared", commit: feature, onMain: false, behind: 1 } },
+			db: {
+				migrations: {
+					_tag: "Compared",
+					commit: start,
+					onMain: true,
+					behind: 1,
+				},
+			},
+			site: {
+				site: { _tag: "Compared", commit: feature, onMain: false, behind: 1 },
+			},
 		});
 		expect((await statusOf(false)).lastFetched).toBeInstanceOf(Date);
 	});
@@ -318,13 +412,18 @@ describe("status", () => {
 	it("fetches the per-target refs over a local ref in the one-per-product shape", async () => {
 		const start = git("rev-parse", "HEAD");
 		git("update-ref", "refs/deploys/staging/db", start);
-		await run({ product: "db", target: "migrations", environment: "staging", context: laptop });
+		await run({
+			product: "db",
+			target: "migrations",
+			environment: "staging",
+			context: laptop,
+		});
 		expect(await stagingStatus()).toMatchObject({
 			db: { migrations: { _tag: "Compared", commit: start } },
 		});
-		expect(git("for-each-ref", "--format=%(refname)", "refs/deploys/staging/db")).toBe(
-			"refs/deploys/staging/db/migrations",
-		);
+		expect(
+			git("for-each-ref", "--format=%(refname)", "refs/deploys/staging/db"),
+		).toBe("refs/deploys/staging/db/migrations");
 	});
 });
 
@@ -337,7 +436,11 @@ describe("production", () => {
 		git("push", "-q", "origin", "other:main");
 		git("checkout", "-q", "db-v1.0.0");
 
-		const exit = await run({ product: "db", environment: "production", context: laptop });
+		const exit = await run({
+			product: "db",
+			environment: "production",
+			context: laptop,
+		});
 		expect(Exit.isSuccess(exit)).toBe(true);
 		expect(deployed()).toEqual(["production 1.0.0"]);
 		const record = JSON.parse(remoteFile(".charlotte/deploys/db.json") ?? "{}");
@@ -353,11 +456,21 @@ describe("production", () => {
 
 	it("deploys a pre-release, telling the command its stage and number", async () => {
 		release("db", "1.1.0-rc.2");
-		const exit = await run({ product: "db", environment: "production", context: laptop });
+		const exit = await run({
+			product: "db",
+			environment: "production",
+			context: laptop,
+		});
 		expect(Exit.isSuccess(exit)).toBe(true);
 		expect(deployed()).toEqual(["production 1.1.0-rc.2 pre=rc.2"]);
-		expect(JSON.parse(remoteFile(".charlotte/deploys/db.json") ?? "{}")).toMatchObject({
-			targets: { migrations: { production: { version: "1.1.0-rc.2", tag: "db-v1.1.0-rc.2" } } },
+		expect(
+			JSON.parse(remoteFile(".charlotte/deploys/db.json") ?? "{}"),
+		).toMatchObject({
+			targets: {
+				migrations: {
+					production: { version: "1.1.0-rc.2", tag: "db-v1.1.0-rc.2" },
+				},
+			},
 		});
 	});
 
@@ -366,7 +479,12 @@ describe("production", () => {
 		release("db", "1.1.0");
 		expect(
 			Exit.isSuccess(
-				await run({ product: "db", environment: "production", recordOnly: true, context: laptop }),
+				await run({
+					product: "db",
+					environment: "production",
+					recordOnly: true,
+					context: laptop,
+				}),
 			),
 		).toBe(true);
 		git("checkout", "-q", "site-v2.0.0");
@@ -379,8 +497,18 @@ describe("production", () => {
 		});
 		expect(Exit.isSuccess(exit)).toBe(true);
 		expect(deployed()).toEqual([]);
-		expect(JSON.parse(remoteFile(".charlotte/deploys/site.json") ?? "{}")).toMatchObject({
-			targets: { site: { production: { version: "2.0.0", tag: "site-v2.0.0", recordOnly: true } } },
+		expect(
+			JSON.parse(remoteFile(".charlotte/deploys/site.json") ?? "{}"),
+		).toMatchObject({
+			targets: {
+				site: {
+					production: {
+						version: "2.0.0",
+						tag: "site-v2.0.0",
+						recordOnly: true,
+					},
+				},
+			},
 		});
 		expect(gitIn(remote, "log", "-1", "--format=%s", "main")).toBe(
 			"deploy: site 2.0.0 to production (site, record only)",
@@ -416,7 +544,13 @@ describe("production", () => {
 		tag("db-v1.1.0");
 		git("push", "-q", "origin", "main", "--tags");
 		expect(
-			Exit.isSuccess(await run({ product: "db", environment: "production", context: laptop })),
+			Exit.isSuccess(
+				await run({
+					product: "db",
+					environment: "production",
+					context: laptop,
+				}),
+			),
 		).toBe(true);
 		expect(remoteFile(".charlotte/deploys/db.json")).toMatch(
 			/^\{\n\t"schemaVersion": 1,\n\t"product"/,
@@ -425,45 +559,69 @@ describe("production", () => {
 
 	it("keeps an existing record's indent", async () => {
 		expect(
-			Exit.isSuccess(await run({ product: "db", environment: "production", context: laptop })),
+			Exit.isSuccess(
+				await run({
+					product: "db",
+					environment: "production",
+					context: laptop,
+				}),
+			),
 		).toBe(true);
 		git("fetch", "-q", "origin");
 		git("checkout", "-q", "main");
 		git("merge", "-q", "--ff-only", "origin/main");
-		const record = JSON.parse(readFileSync(join(dir, ".charlotte/deploys/db.json"), "utf8"));
+		const record = JSON.parse(
+			readFileSync(join(dir, ".charlotte/deploys/db.json"), "utf8"),
+		);
 		write(".charlotte/deploys/db.json", `${JSON.stringify(record, null, 4)}\n`);
 		commitAll("format the record");
 		git("push", "-q", "origin", "main");
 		release("db", "1.1.0");
 		expect(
-			Exit.isSuccess(await run({ product: "db", environment: "production", context: laptop })),
+			Exit.isSuccess(
+				await run({
+					product: "db",
+					environment: "production",
+					context: laptop,
+				}),
+			),
 		).toBe(true);
 		const after = remoteFile(".charlotte/deploys/db.json") ?? "";
 		expect(after).toMatch(/^\{\n {4}"schemaVersion": 1,/);
-		expect(JSON.parse(after).targets.migrations.production.version).toBe("1.1.0");
+		expect(JSON.parse(after).targets.migrations.production.version).toBe(
+			"1.1.0",
+		);
 	});
 
 	it("refuses a commit without a release tag", async () => {
 		write("apps/db/x.sql", "select 1;\n");
 		commitAll("untagged");
-		const exit = await run({ product: "db", environment: "production", context: laptop });
+		const exit = await run({
+			product: "db",
+			environment: "production",
+			context: laptop,
+		});
 		expect(refusal(exit)).toContain("only from a release tag");
 		expect(deployed()).toEqual([]);
 	});
 
 	it("refuses a CI-only deploy outside CI", async () => {
-		const exit = await run({ product: "site", environment: "production", context: laptop });
+		const exit = await run({
+			product: "site",
+			environment: "production",
+			context: laptop,
+		});
 		expect(refusal(exit)).toContain("only from CI");
 	});
 
 	it("needs its dependencies live at the version it asks for", async () => {
-		expect(refusal(await run({ product: "site", environment: "production" }))).toContain(
-			"no production record",
-		);
+		expect(
+			refusal(await run({ product: "site", environment: "production" })),
+		).toContain("no production record");
 		await run({ product: "db", environment: "production", context: laptop });
-		expect(refusal(await run({ product: "site", environment: "production" }))).toContain(
-			"needs db at 1.1.0 or newer in production; 1.0.0 is live",
-		);
+		expect(
+			refusal(await run({ product: "site", environment: "production" })),
+		).toContain("needs db at 1.1.0 or newer in production; 1.0.0 is live");
 
 		release("db", "1.1.0");
 		await run({ product: "db", environment: "production", context: laptop });
@@ -478,7 +636,11 @@ describe("production", () => {
 
 	it("needs another of its own targets live at a matching version", async () => {
 		const cfg = config();
-		const step = { adapter: "command", command: logCommand(log), from: "anywhere" };
+		const step = {
+			adapter: "command",
+			command: logCommand(log),
+			from: "anywhere",
+		};
 		const withTargets = {
 			...cfg.products,
 			site: {
@@ -486,7 +648,9 @@ describe("production", () => {
 				deploy: {
 					site: {
 						...cfg.products.site.deploy.site,
-						dependsOn: [{ product: "db", target: "migrations", atLeast: "1.1.0" }],
+						dependsOn: [
+							{ product: "db", target: "migrations", atLeast: "1.1.0" },
+						],
 					},
 				},
 			},
@@ -510,9 +674,21 @@ describe("production", () => {
 		git("push", "-q", "origin", "HEAD:main");
 		release("db", "1.1.0");
 		const update = () =>
-			run({ product: "db", environment: "production", target: "update", context: laptop });
-		expect(refusal(await update())).toContain("needs db stores live in production first");
-		await run({ product: "db", environment: "production", target: "stores", context: laptop });
+			run({
+				product: "db",
+				environment: "production",
+				target: "update",
+				context: laptop,
+			});
+		expect(refusal(await update())).toContain(
+			"needs db stores live in production first",
+		);
+		await run({
+			product: "db",
+			environment: "production",
+			target: "stores",
+			context: laptop,
+		});
 		release("db", "1.1.1");
 		expect(Exit.isSuccess(await update())).toBe(true);
 		release("db", "1.2.0");
@@ -523,14 +699,22 @@ describe("production", () => {
 
 	it("writes the record for a later job in CI, and pushes nothing", async () => {
 		const out = join(root, "record.json");
-		const exitDb = await run({ product: "db", environment: "production", context: laptop });
+		const exitDb = await run({
+			product: "db",
+			environment: "production",
+			context: laptop,
+		});
 		expect(Exit.isSuccess(exitDb)).toBe(true);
 		release("db", "1.1.0");
 		await run({ product: "db", environment: "production", context: laptop });
 		git("checkout", "-q", "site-v2.0.0");
 
 		const before = remoteFile(".charlotte/deploys/site.json");
-		const exit = await run({ product: "site", environment: "production", recordOut: out });
+		const exit = await run({
+			product: "site",
+			environment: "production",
+			recordOut: out,
+		});
 		expect(Exit.isSuccess(exit)).toBe(true);
 		expect(remoteFile(".charlotte/deploys/site.json")).toBe(before);
 		const pending = JSON.parse(readFileSync(out, "utf8"));
@@ -549,9 +733,9 @@ describe("production", () => {
 		await run({ product: "db", environment: "production", context: laptop });
 
 		git("checkout", "-q", "site-v2.0.0");
-		expect(refusal(await run({ product: "site", environment: "production" }))).toContain(
-			"not the newest release",
-		);
+		expect(
+			refusal(await run({ product: "site", environment: "production" })),
+		).toContain("not the newest release");
 		const out = join(root, "r.json");
 		const exit = await run({
 			product: "site",
@@ -561,13 +745,19 @@ describe("production", () => {
 		});
 		expect(Exit.isSuccess(exit)).toBe(true);
 		expect(
-			JSON.parse(JSON.parse(readFileSync(out, "utf8")).contents).targets.site.production.rollback,
+			JSON.parse(JSON.parse(readFileSync(out, "utf8")).contents).targets.site
+				.production.rollback,
 		).toBe(true);
 
 		git("checkout", "-q", "db-v1.0.0");
 		expect(
 			refusal(
-				await run({ product: "db", environment: "production", rollback: true, context: laptop }),
+				await run({
+					product: "db",
+					environment: "production",
+					rollback: true,
+					context: laptop,
+				}),
 			),
 		).toContain("can’t roll back");
 	});
@@ -579,42 +769,79 @@ describe("production", () => {
 		const clone = join(root, "clone");
 		const sneaky = `require('child_process').execSync('git clone -q ${remote} ${clone} && cd ${clone} && git -c user.name=X -c user.email=x@x commit -q --allow-empty -m x && echo changed > .charlotte/deploys/db.json && git add -A && git -c user.name=X -c user.email=x@x commit -q -m y && git push -q origin HEAD:main')`;
 		const cfg = config();
-		cfg.products.db.deploy.migrations.production.command = ["node", "-e", sneaky];
+		cfg.products.db.deploy.migrations.production.command = [
+			"node",
+			"-e",
+			sneaky,
+		];
 		write(".charlotte/config.json", JSON.stringify(cfg, null, 2));
 		release("db", "1.1.0");
 
-		const exit = await run({ product: "db", environment: "production", context: laptop });
-		expect(refusal(exit)).toContain("changed on main since this deploy started");
+		const exit = await run({
+			product: "db",
+			environment: "production",
+			context: laptop,
+		});
+		expect(refusal(exit)).toContain(
+			"changed on main since this deploy started",
+		);
 		expect(remoteFile(".charlotte/deploys/db.json")).toBe("changed");
 	});
 
 	it("records nothing when the deploy fails", async () => {
 		const cfg = config();
-		cfg.products.db.deploy.migrations.production.command = ["node", "-e", "process.exit(3)"];
+		cfg.products.db.deploy.migrations.production.command = [
+			"node",
+			"-e",
+			"process.exit(3)",
+		];
 		write(".charlotte/config.json", JSON.stringify(cfg, null, 2));
 		commitAll("failing deploy");
 		tag("db-v1.1.0");
-		const exit = await run({ product: "db", environment: "production", context: laptop });
+		const exit = await run({
+			product: "db",
+			environment: "production",
+			context: laptop,
+		});
 		expect(refusal(exit)).toContain("exited 3");
 		expect(remoteFile(".charlotte/deploys/db.json")).toBeUndefined();
 	});
 
 	it("deploys main’s newest commit when the deploy is identified by commit", async () => {
-		const exit = await run({ product: "feeds", environment: "production", context: laptop });
+		const exit = await run({
+			product: "feeds",
+			environment: "production",
+			context: laptop,
+		});
 		expect(Exit.isSuccess(exit)).toBe(true);
-		const record = JSON.parse(remoteFile(".charlotte/deploys/feeds.json") ?? "{}");
+		const record = JSON.parse(
+			remoteFile(".charlotte/deploys/feeds.json") ?? "{}",
+		);
 		expect(record.targets.feeds.production.version).toBeUndefined();
-		expect(record.targets.feeds.production.commit).toBe(git("rev-parse", "HEAD"));
+		expect(record.targets.feeds.production.commit).toBe(
+			git("rev-parse", "HEAD"),
+		);
 
 		// main has moved on (the record commit): this checkout is no longer its tip.
 		expect(
-			refusal(await run({ product: "feeds", environment: "production", context: laptop })),
+			refusal(
+				await run({
+					product: "feeds",
+					environment: "production",
+					context: laptop,
+				}),
+			),
 		).toContain("only from the newest main");
 		git("fetch", "-q", "origin");
 		git("merge", "-q", "--ff-only", "origin/main");
 		expect(
 			refusal(
-				await run({ product: "feeds", environment: "production", rollback: true, context: laptop }),
+				await run({
+					product: "feeds",
+					environment: "production",
+					rollback: true,
+					context: laptop,
+				}),
 			),
 		).toContain("no rollback");
 	});
@@ -630,9 +857,18 @@ describe("what it tells as it goes", () => {
 
 	it("staging: the plan, then the command between Started and Finished, and the ref moved from → to", async () => {
 		const first = git("rev-parse", "HEAD");
-		const exit = await run({ product: "site", environment: "staging", context: laptop });
+		const exit = await run({
+			product: "site",
+			environment: "staging",
+			context: laptop,
+		});
 		expect(tags()).toEqual(["Planned", "Started", "Finished"]);
-		expect(planOf()).toMatchObject({ branch: "main", previous: null, checks: [], commit: first });
+		expect(planOf()).toMatchObject({
+			branch: "main",
+			previous: null,
+			checks: [],
+			commit: first,
+		});
 		const finished = events[2];
 		expect(finished?._tag === "Finished" && finished.failure).toBeUndefined();
 		expect(Exit.isSuccess(exit) && exit.value).toMatchObject({
@@ -644,9 +880,15 @@ describe("what it tells as it goes", () => {
 		write("apps/site/page.html", "new\n");
 		commitAll("feature work");
 		events = [];
-		const again = await run({ product: "site", environment: "staging", context: laptop });
+		const again = await run({
+			product: "site",
+			environment: "staging",
+			context: laptop,
+		});
 		expect(planOf()).toMatchObject({ branch: "feature", previous: first });
-		expect(Exit.isSuccess(again) && again.value.durationMs).toBeGreaterThanOrEqual(0);
+		expect(
+			Exit.isSuccess(again) && again.value.durationMs,
+		).toBeGreaterThanOrEqual(0);
 	});
 
 	it("production: every check and its result, and the commit that holds the record", async () => {
@@ -662,7 +904,11 @@ describe("what it tells as it goes", () => {
 			{ name: "rollback", ok: true, detail: "no" },
 			{ name: "db", ok: true, detail: "1.1.0 live, needs 1.1.0 or newer" },
 		]);
-		expect(planOf()).toMatchObject({ branch: undefined, tag: "site-v2.0.0", version: "2.0.0" });
+		expect(planOf()).toMatchObject({
+			branch: undefined,
+			tag: "site-v2.0.0",
+			version: "2.0.0",
+		});
 		expect(Exit.isSuccess(exit) && exit.value.recordCommit).toBe(
 			gitIn(remote, "rev-parse", "main"),
 		);
@@ -676,7 +922,8 @@ describe("what it tells as it goes", () => {
 			{
 				name: "db",
 				ok: false,
-				detail: "needs db live in production first; it has no production record",
+				detail:
+					"needs db live in production first; it has no production record",
 			},
 		]);
 	});
@@ -698,13 +945,19 @@ describe("what it tells as it goes", () => {
 
 	it("a failed command ends with Finished and its failure", async () => {
 		const cfg = config();
-		cfg.products.site.deploy.site.staging.command = ["node", "-e", "process.exit(3)"];
+		cfg.products.site.deploy.site.staging.command = [
+			"node",
+			"-e",
+			"process.exit(3)",
+		];
 		write(".charlotte/config.json", JSON.stringify(cfg, null, 2));
 		commitAll("failing deploy");
 		await run({ product: "site", environment: "staging", context: laptop });
 		expect(tags()).toEqual(["Planned", "Started", "Finished"]);
 		const finished = events[2];
-		expect(finished?._tag === "Finished" && finished.failure).toContain("exited 3");
+		expect(finished?._tag === "Finished" && finished.failure).toContain(
+			"exited 3",
+		);
 	});
 
 	it("runs a command that honours CHARLOTTE_DRY_RUN on a dry run, and records nothing", async () => {
@@ -720,7 +973,10 @@ describe("what it tells as it goes", () => {
 							...cfg.products.db,
 							deploy: {
 								migrations: {
-									staging: { ...cfg.products.db.deploy.migrations.staging, dryRun: "command" },
+									staging: {
+										...cfg.products.db.deploy.migrations.staging,
+										dryRun: "command",
+									},
 									production: {
 										...cfg.products.db.deploy.migrations.production,
 										dryRun: "command",
@@ -746,7 +1002,12 @@ describe("what it tells as it goes", () => {
 		expect(Exit.isSuccess(prod)).toBe(true);
 		expect(tags()).toEqual(["Planned", "Started", "Finished"]);
 		expect(planOf().runsOnDryRun).toBe(true);
-		await run({ product: "db", environment: "staging", dryRun: true, context: laptop });
+		await run({
+			product: "db",
+			environment: "staging",
+			dryRun: true,
+			context: laptop,
+		});
 		// The same environment as a real deploy, version and stage included.
 		expect(deployed()).toEqual([
 			"production 1.1.0-rc.1 pre=rc.1 dry",
@@ -776,7 +1037,12 @@ describe("what it tells as it goes", () => {
 	});
 
 	it("a dry run tells only the plan", async () => {
-		await run({ product: "site", environment: "staging", dryRun: true, context: laptop });
+		await run({
+			product: "site",
+			environment: "staging",
+			dryRun: true,
+			context: laptop,
+		});
 		expect(tags()).toEqual(["Planned"]);
 		expect(planOf().dryRun).toBe(true);
 	});
@@ -793,13 +1059,20 @@ describe("environments from the config", () => {
 					environments: {
 						dev: { deploys: "any-commit", record: "ref", from: "anywhere" },
 						...environments,
-						beta: { deploys: "release", record: "file", from: "anywhere", rollback: "refuse" },
+						beta: {
+							deploys: "release",
+							record: "file",
+							from: "anywhere",
+							rollback: "refuse",
+						},
 					},
 					products: {
 						...cfg.products,
 						app: {
 							paths: ["apps/app/**"],
-							versionFiles: [{ file: "apps/site/package.json", format: "json" }],
+							versionFiles: [
+								{ file: "apps/site/package.json", format: "json" },
+							],
 							changelog: "apps/app/CHANGELOG.md",
 							deploy: {
 								client: {
@@ -820,19 +1093,31 @@ describe("environments from the config", () => {
 
 	it("deploys any commit to dev and points its own ref at it", async () => {
 		withEnvironments();
-		const exit = await run({ product: "app", environment: "dev", context: laptop });
+		const exit = await run({
+			product: "app",
+			environment: "dev",
+			context: laptop,
+		});
 		expect(Exit.isSuccess(exit)).toBe(true);
 		const head = git("rev-parse", "HEAD");
 		expect(deployed()).toEqual([`dev ${head}`]);
 		expect(remoteRef("refs/deploys/dev/app/client")).toBe(head);
 		expect(remoteRef("refs/deploys/staging/app/client")).toBeUndefined();
 		expect(remoteFile(".charlotte/deploys/app.json")).toBeUndefined();
-		const refs = (await statusOf(true)).products.find((p) => p.id === "app")?.refs;
+		const refs = (await statusOf(true)).products.find(
+			(p) => p.id === "app",
+		)?.refs;
 		expect(refs).toEqual([
 			{
 				environment: "dev",
 				target: "client",
-				status: { _tag: "Compared", commit: head, onMain: true, branches: ["main"], behind: 0 },
+				status: {
+					_tag: "Compared",
+					commit: head,
+					onMain: true,
+					branches: ["main"],
+					behind: 0,
+				},
 			},
 		]);
 	});
@@ -841,33 +1126,60 @@ describe("environments from the config", () => {
 		withEnvironments();
 		tag("app-v2.0.0");
 		git("push", "-q", "origin", "--tags");
-		const exit = await run({ product: "app", environment: "beta", context: laptop });
+		const exit = await run({
+			product: "app",
+			environment: "beta",
+			context: laptop,
+		});
 		expect(Exit.isSuccess(exit)).toBe(true);
 		expect(deployed()).toEqual(["beta 2.0.0"]);
-		const record = JSON.parse(remoteFile(".charlotte/deploys/app.json") ?? "{}");
+		const record = JSON.parse(
+			remoteFile(".charlotte/deploys/app.json") ?? "{}",
+		);
 		expect(Object.keys(record.targets.client)).toEqual(["beta"]);
-		expect(record.targets.client.beta).toMatchObject({ version: "2.0.0", tag: "app-v2.0.0" });
+		expect(record.targets.client.beta).toMatchObject({
+			version: "2.0.0",
+			tag: "app-v2.0.0",
+		});
 		expect(gitIn(remote, "log", "-1", "--format=%s", "main")).toBe(
 			"deploy: app 2.0.0 to beta (client)",
 		);
 		// beta's settings, not production's: no rollback, no --record-only.
 		expect(
-			refusal(await run({ product: "app", environment: "beta", rollback: true, context: laptop })),
+			refusal(
+				await run({
+					product: "app",
+					environment: "beta",
+					rollback: true,
+					context: laptop,
+				}),
+			),
 		).toContain("app can’t roll back");
 		expect(
 			refusal(
-				await run({ product: "app", environment: "beta", recordOnly: true, context: laptop }),
+				await run({
+					product: "app",
+					environment: "beta",
+					recordOnly: true,
+					context: laptop,
+				}),
 			),
 		).toContain("beta doesn't allow --record-only (its recordOnly is off)");
 	});
 
 	it("refuses an environment the config does not declare, and one the target has no step in", async () => {
 		withEnvironments();
-		expect(refusal(await run({ product: "app", environment: "prod", context: laptop }))).toContain(
+		expect(
+			refusal(
+				await run({ product: "app", environment: "prod", context: laptop }),
+			),
+		).toContain(
 			'\\"prod\\" is not an environment: dev, staging, production or beta',
 		);
 		expect(
-			refusal(await run({ product: "app", environment: "staging", context: laptop })),
+			refusal(
+				await run({ product: "app", environment: "staging", context: laptop }),
+			),
 		).toContain("app client has no staging deploy");
 		expect(deployed()).toEqual([]);
 	});
@@ -875,7 +1187,16 @@ describe("environments from the config", () => {
 	it("refuses --rollback where the environment deploys any commit", async () => {
 		withEnvironments();
 		expect(
-			refusal(await run({ product: "app", environment: "dev", rollback: true, context: laptop })),
-		).toContain("--rollback is for a deploy of a release; dev deploys any commit");
+			refusal(
+				await run({
+					product: "app",
+					environment: "dev",
+					rollback: true,
+					context: laptop,
+				}),
+			),
+		).toContain(
+			"--rollback is for a deploy of a release; dev deploys any commit",
+		);
 	});
 });

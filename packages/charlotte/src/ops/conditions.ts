@@ -1,14 +1,25 @@
 /** Running a product's bump conditions, and the values `outputChanged` ones store with each release. */
 import { Effect } from "effect";
-import { type BumpCondition, conditionOutputPath, type Product, tagPrefixOf } from "../config";
-import { capLines, diffLines, newestTag, normalizeOutput } from "../core/conditions";
+import {
+	type BumpCondition,
+	conditionOutputPath,
+	type Product,
+	tagPrefixOf,
+} from "../config";
+import {
+	capLines,
+	diffLines,
+	newestTag,
+	normalizeOutput,
+} from "../core/conditions";
 import type { ConditionOutcome } from "../core/policy";
 import { ConditionError } from "../errors";
 import { Commands } from "../ports/Commands";
 import { Repo } from "../ports/Repo";
 import { readFileIfExists } from "./workspace";
 
-const commandOf = (c: BumpCondition) => ("exitCode" in c ? c.exitCode : c.outputChanged);
+const commandOf = (c: BumpCondition) =>
+	"exitCode" in c ? c.exitCode : c.outputChanged;
 
 const runCondition = Effect.fnUntraced(function* (options: {
 	readonly id: string;
@@ -32,7 +43,10 @@ const runCondition = Effect.fnUntraced(function* (options: {
 
 const envFor = Effect.fnUntraced(function* (id: string, product: Product) {
 	const prefix = tagPrefixOf(id, product);
-	const lastTag = newestTag(prefix, yield* (yield* Repo).tagsWithPrefix(prefix));
+	const lastTag = newestTag(
+		prefix,
+		yield* (yield* Repo).tagsWithPrefix(prefix),
+	);
 	const env: Record<string, string> = {
 		CHARLOTTE_PRODUCT: id,
 		...(lastTag === undefined ? {} : { CHARLOTTE_LAST_TAG: lastTag }),
@@ -41,7 +55,10 @@ const envFor = Effect.fnUntraced(function* (id: string, product: Product) {
 });
 
 /** Runs every condition of a product and compares `outputChanged` ones with the stored values. */
-export const evaluateConditions = Effect.fnUntraced(function* (id: string, product: Product) {
+export const evaluateConditions = Effect.fnUntraced(function* (
+	id: string,
+	product: Product,
+) {
 	const conditions = product.bumpConditions ?? [];
 	const outcomes: ConditionOutcome[] = [];
 	if (conditions.length === 0) return outcomes;
@@ -69,14 +86,16 @@ export const evaluateConditions = Effect.fnUntraced(function* (id: string, produ
 					baseline: true,
 					reasons: [
 						`${name} says ${id} needs at least a ${bump} since ${lastTag}`,
-						...capLines(result.stdout.split("\n").filter((l) => l.trim() !== "")).map(
-							(l) => `  ${l}`,
-						),
+						...capLines(
+							result.stdout.split("\n").filter((l) => l.trim() !== ""),
+						).map((l) => `  ${l}`),
 					],
 				});
 			continue;
 		}
-		const output = normalizeOutput((yield* runCondition({ id, condition, env })).stdout);
+		const output = normalizeOutput(
+			(yield* runCondition({ id, condition, env })).stdout,
+		);
 		const stored = yield* readFileIfExists(conditionOutputPath(id, name));
 		if (stored === undefined)
 			outcomes.push({
@@ -88,7 +107,8 @@ export const evaluateConditions = Effect.fnUntraced(function* (id: string, produ
 					`${name}: no value is stored from an earlier release, so a change can’t be ruled out`,
 				],
 			});
-		else if (normalizeOutput(stored) === output) outcomes.push({ _tag: "NotMet", name, bump });
+		else if (normalizeOutput(stored) === output)
+			outcomes.push({ _tag: "NotMet", name, bump });
 		else
 			outcomes.push({
 				_tag: "Met",
@@ -105,14 +125,22 @@ export const evaluateConditions = Effect.fnUntraced(function* (id: string, produ
 });
 
 /** The values a release stores: each `outputChanged` condition's output, by its file. */
-export const conditionOutputs = Effect.fnUntraced(function* (id: string, product: Product) {
+export const conditionOutputs = Effect.fnUntraced(function* (
+	id: string,
+	product: Product,
+) {
 	const outputs = new Map<string, string>();
-	const conditions = (product.bumpConditions ?? []).filter((c) => "outputChanged" in c);
+	const conditions = (product.bumpConditions ?? []).filter(
+		(c) => "outputChanged" in c,
+	);
 	if (conditions.length === 0) return outputs;
 	const { env } = yield* envFor(id, product);
 	for (const condition of conditions) {
 		const result = yield* runCondition({ id, condition, env });
-		outputs.set(conditionOutputPath(id, condition.name), normalizeOutput(result.stdout));
+		outputs.set(
+			conditionOutputPath(id, condition.name),
+			normalizeOutput(result.stdout),
+		);
 	}
 	return outputs;
 });

@@ -19,10 +19,17 @@ const optional = (name: string, description: string) =>
 const publishCommand = Command.make(
 	"publish",
 	{
-		package: Flag.String("package").pipe(Flag.withDescription("The package's folder")),
-		build: optional("build", 'A shell command run before packing, e.g. "bun run build"'),
+		package: Flag.String("package").pipe(
+			Flag.withDescription("The package's folder"),
+		),
+		build: optional(
+			"build",
+			'A shell command run before packing, e.g. "bun run build"',
+		),
 		pack: Flag.Literals("pack", ["npm", "bun"]).pipe(
-			Flag.withDescription("Who packs; bun writes out catalog: and workspace: versions"),
+			Flag.withDescription(
+				"Who packs; bun writes out catalog: and workspace: versions",
+			),
 			Flag.withDefault("npm" as const),
 		),
 		imports: Flag.String("imports").pipe(
@@ -49,7 +56,9 @@ const publishCommand = Command.make(
 			Flag.withDefault("next"),
 		),
 		provenance: Flag.Boolean("provenance").pipe(
-			Flag.withDescription("Publish with --provenance (npm trusted publishing)"),
+			Flag.withDescription(
+				"Publish with --provenance (npm trusted publishing)",
+			),
 			Flag.withDefault(false),
 		),
 		args: Argument.String("args").pipe(
@@ -60,12 +69,17 @@ const publishCommand = Command.make(
 	(o) =>
 		Effect.gen(function* () {
 			const env = deployEnv();
-			const imports = o.imports === "none" ? [] : o.imports.split(",").map((s) => s.trim());
+			const imports =
+				o.imports === "none" ? [] : o.imports.split(",").map((s) => s.trim());
 			const bad = imports.filter((i) => i !== "esm" && i !== "cjs");
 			if (bad.length > 0)
-				return yield* fail(`--imports takes esm, cjs or none, not ${bad.join(", ")}`);
+				return yield* fail(
+					`--imports takes esm, cjs or none, not ${bad.join(", ")}`,
+				);
 			if (o.exports.length > 0 && imports.length === 0)
-				return yield* fail("--export needs an import style to check it in, not --imports none");
+				return yield* fail(
+					"--export needs an import style to check it in, not --imports none",
+				);
 			yield* publishPackage({
 				package: o.package,
 				version: env.version,
@@ -82,7 +96,11 @@ const publishCommand = Command.make(
 				args: o.args,
 			});
 		}).pipe(reportFailure),
-).pipe(Command.withDescription("Check, build, pack, try and publish a package to npm"));
+).pipe(
+	Command.withDescription(
+		"Check, build, pack, try and publish a package to npm",
+	),
+);
 
 Command.make("charlotte-npm").pipe(
 	Command.withDescription("charlotte's npm building blocks, as a command"),

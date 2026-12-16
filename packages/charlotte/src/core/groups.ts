@@ -17,6 +17,7 @@ export const groupProducts = <
 		else groups.set(p.group, [...(groups.get(p.group) ?? []), p]);
 	}
 	if (other.length > 0) groups.set(OTHER_GROUP, other);
-	for (const group of groups.values()) group.sort((a, b) => a.id.localeCompare(b.id));
+	for (const group of groups.values())
+		group.sort((a, b) => a.id.localeCompare(b.id));
 	return groups;
 };

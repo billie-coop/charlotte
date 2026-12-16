@@ -10,12 +10,16 @@ export interface GithubSettings {
 }
 
 /** From `GITHUB_TOKEN` (or `GH_TOKEN`), `GITHUB_REPOSITORY` and `GITHUB_API_URL`, as Actions sets them. */
-export const githubSettings = (env: Readonly<Record<string, string | undefined>> = process.env) =>
+export const githubSettings = (
+	env: Readonly<Record<string, string | undefined>> = process.env,
+) =>
 	Effect.gen(function* () {
 		const token = env.GITHUB_TOKEN || env.GH_TOKEN;
-		if (!token) return yield* fail("GitHub settings: set GITHUB_TOKEN or GH_TOKEN");
+		if (!token)
+			return yield* fail("GitHub settings: set GITHUB_TOKEN or GH_TOKEN");
 		const repository = env.GITHUB_REPOSITORY;
-		if (!repository) return yield* fail("GitHub settings: set GITHUB_REPOSITORY (owner/name)");
+		if (!repository)
+			return yield* fail("GitHub settings: set GITHUB_REPOSITORY (owner/name)");
 		return {
 			token,
 			repository,
@@ -24,7 +28,12 @@ export const githubSettings = (env: Readonly<Record<string, string | undefined>>
 	});
 
 /** A GitHub API call: the status and the body's text, whatever the status. */
-export const call = (settings: GithubSettings, method: string, path: string, body?: unknown) =>
+export const call = (
+	settings: GithubSettings,
+	method: string,
+	path: string,
+	body?: unknown,
+) =>
 	Effect.tryPromise({
 		try: async (signal) => {
 			const response = await fetch(`${settings.api}${path}`, {
@@ -41,7 +50,10 @@ export const call = (settings: GithubSettings, method: string, path: string, bod
 		},
 		catch: (e) => {
 			// fetch's own message is just "fetch failed"; the cause says why.
-			const cause = e instanceof Error && e.cause instanceof Error ? `: ${e.cause.message}` : "";
+			const cause =
+				e instanceof Error && e.cause instanceof Error
+					? `: ${e.cause.message}`
+					: "";
 			return fail(`GitHub ${method} ${path}: ${String(e)}${cause}`);
 		},
 	});
@@ -58,7 +70,9 @@ export const request = <A>(
 		const { status, text } = yield* call(settings, method, path, options.body);
 		if (status !== (options.expect ?? 200))
 			return yield* fail(`GitHub ${method} ${path}: ${status} ${text}`);
-		return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(text).pipe(
+		return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(
+			text,
+		).pipe(
 			Effect.mapError((e) => fail(`GitHub ${method} ${path}: ${e.message}`)),
 		);
 	});
@@ -114,9 +128,13 @@ export const checkRelease = (options: {
 		const path = `/repos/${settings.repository}/releases/tags/${encodeURIComponent(options.tag)}`;
 		const existing = yield* call(settings, "GET", path);
 		if (existing.status === 200)
-			return yield* fail(`${repo.full_name} already has a release for ${options.tag}`);
+			return yield* fail(
+				`${repo.full_name} already has a release for ${options.tag}`,
+			);
 		if (existing.status !== 404)
-			return yield* fail(`GitHub GET ${path}: ${existing.status} ${existing.text}`);
+			return yield* fail(
+				`GitHub GET ${path}: ${existing.status} ${existing.text}`,
+			);
 	});
 
 const Run = Schema.Struct({
@@ -149,7 +167,9 @@ export const checkWorkflow = (settings: GithubSettings, workflow: string) =>
 			workflowPath(settings, workflow),
 		);
 		if (found.state !== "active")
-			return yield* fail(`${workflow} in ${settings.repository} is ${found.state}`);
+			return yield* fail(
+				`${workflow} in ${settings.repository} is ${found.state}`,
+			);
 		return found.name;
 	});
 
@@ -168,7 +188,10 @@ export interface DispatchOptions {
 }
 
 /** Starts the workflow and returns the run it started. */
-export const dispatchWorkflow = (settings: GithubSettings, o: DispatchOptions) =>
+export const dispatchWorkflow = (
+	settings: GithubSettings,
+	o: DispatchOptions,
+) =>
 	Effect.gen(function* () {
 		const path = workflowPath(settings, o.workflow);
 		const id = `charlotte-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -184,14 +207,21 @@ export const dispatchWorkflow = (settings: GithubSettings, o: DispatchOptions) =
 		if (sent.status === 200)
 			return yield* Schema.decodeUnknownEffect(
 				Schema.fromJsonString(
-					Schema.Struct({ workflow_run_id: Schema.Int, html_url: Schema.String }),
+					Schema.Struct({
+						workflow_run_id: Schema.Int,
+						html_url: Schema.String,
+					}),
 				),
 			)(sent.text).pipe(
 				Effect.map((d) => ({ runId: d.workflow_run_id, url: d.html_url })),
-				Effect.mapError((e) => fail(`GitHub's answer to the dispatch: ${e.message}`)),
+				Effect.mapError((e) =>
+					fail(`GitHub's answer to the dispatch: ${e.message}`),
+				),
 			);
 		if (sent.status !== 204)
-			return yield* fail(`GitHub POST ${path}/dispatches: ${sent.status} ${sent.text}`);
+			return yield* fail(
+				`GitHub POST ${path}/dispatches: ${sent.status} ${sent.text}`,
+			);
 		if (o.runNameInput === undefined)
 			return yield* fail(
 				`${o.workflow} started, but GitHub didn't say which run it is, so it can't be followed. ` +
@@ -205,12 +235,17 @@ export const dispatchWorkflow = (settings: GithubSettings, o: DispatchOptions) =
 			"GET",
 			`${path}/runs?event=workflow_dispatch&per_page=30`,
 		).pipe(
-			Effect.map((r) => r.workflow_runs.find((run) => run.display_title?.includes(id))),
+			Effect.map((r) =>
+				r.workflow_runs.find((run) => run.display_title?.includes(id)),
+			),
 			Effect.filterOrFail(
 				(run) => run !== undefined,
 				() => fail(`no run of ${o.workflow} named ${id}`),
 			),
-			Effect.retry({ times: 12, schedule: Schedule.spaced(o.pollInterval ?? Duration.seconds(5)) }),
+			Effect.retry({
+				times: 12,
+				schedule: Schedule.spaced(o.pollInterval ?? Duration.seconds(5)),
+			}),
 		);
 		return { runId: found.id, url: found.html_url };
 	});
@@ -238,7 +273,10 @@ export const waitForRun = (
 			}),
 			Effect.timeoutOrElse({
 				duration: Duration.minutes(minutes),
-				orElse: () => Effect.fail(fail(`run ${o.runId} hadn't finished after ${minutes} minutes`)),
+				orElse: () =>
+					Effect.fail(
+						fail(`run ${o.runId} hadn't finished after ${minutes} minutes`),
+					),
 			}),
 		);
 		if (finished.conclusion !== "success")
@@ -265,7 +303,9 @@ export const runWorkflow = (o: RunWorkflowOptions) =>
 		const name = yield* checkWorkflow(settings, o.workflow);
 		const what = `${name} (${o.workflow}) at ${ref}`;
 		if (o.dryRun) {
-			yield* Console.log(`Would run ${what}, inputs ${JSON.stringify(o.inputs ?? {})}`);
+			yield* Console.log(
+				`Would run ${what}, inputs ${JSON.stringify(o.inputs ?? {})}`,
+			);
 			return;
 		}
 		const { runId, url } = yield* dispatchWorkflow(settings, { ...o, ref });
@@ -279,7 +319,10 @@ export const runWorkflow = (o: RunWorkflowOptions) =>
 	});
 
 /** `{tag}`, `{version}`… filled from `values`; fails on one with no value. */
-export const fillTemplate = (text: string, values: Readonly<Record<string, string | undefined>>) =>
+export const fillTemplate = (
+	text: string,
+	values: Readonly<Record<string, string | undefined>>,
+) =>
 	Effect.gen(function* () {
 		const missing: string[] = [];
 		const filled = text.replace(/\{([A-Za-z]+)\}/g, (whole, name: string) => {
@@ -288,6 +331,8 @@ export const fillTemplate = (text: string, values: Readonly<Record<string, strin
 			return value ?? whole;
 		});
 		if (missing.length > 0)
-			return yield* fail(`"${text}" needs {${missing[0]}}, which this deploy has none of`);
+			return yield* fail(
+				`"${text}" needs {${missing[0]}}, which this deploy has none of`,
+			);
 		return filled;
 	});

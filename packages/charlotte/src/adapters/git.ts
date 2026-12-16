@@ -16,12 +16,17 @@ export const parsePorcelain = (output: string): string[] => {
 	return files;
 };
 
-const lines = (text: string): string[] => text.split("\n").filter((l) => l.length > 0);
+const lines = (text: string): string[] =>
+	text.split("\n").filter((l) => l.length > 0);
 
 /** The `Repo` port on the git command line, run from `cwd` (the current folder by default). */
 export const gitRepoLayer = (
 	cwd?: string,
-): Layer.Layer<Repo, never, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem> =>
+): Layer.Layer<
+	Repo,
+	never,
+	ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
+> =>
 	Layer.effect(
 		Repo,
 		Effect.gen(function* () {
@@ -29,11 +34,24 @@ export const gitRepoLayer = (
 			const fs = yield* FileSystem.FileSystem;
 			const from = cwd ?? process.cwd();
 
-			const gitIn = (dir: string, args: readonly string[], env?: Record<string, string>) =>
-				run({ command: "git", args: ["-c", "core.quotepath=off", ...args], cwd: dir, env }).pipe(
-					Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+			const gitIn = (
+				dir: string,
+				args: readonly string[],
+				env?: Record<string, string>,
+			) =>
+				run({
+					command: "git",
+					args: ["-c", "core.quotepath=off", ...args],
+					cwd: dir,
+					env,
+				}).pipe(
+					Effect.provideService(
+						ChildProcessSpawner.ChildProcessSpawner,
+						spawner,
+					),
 					Effect.mapError(
-						(cause) => new RepoError({ message: `git ${args[0]}: ${cause.message}` }),
+						(cause) =>
+							new RepoError({ message: `git ${args[0]}: ${cause.message}` }),
 					),
 				);
 
@@ -43,7 +61,9 @@ export const gitRepoLayer = (
 					r.exitCode === 0
 						? Effect.succeed(r.stdout.trim())
 						: Effect.fail(
-								new RepoError({ message: `not inside a git repository: ${r.stderr.trim()}` }),
+								new RepoError({
+									message: `not inside a git repository: ${r.stderr.trim()}`,
+								}),
 							),
 				),
 				Effect.cached,
@@ -72,15 +92,26 @@ export const gitRepoLayer = (
 			return Repo.of({
 				root,
 				changedSince: (base) =>
-					git(["diff", "--name-only", "--no-renames", `${base}...HEAD`]).pipe(Effect.map(lines)),
-				mergeBase: (base) => git(["merge-base", base, "HEAD"]).pipe(Effect.map((s) => s.trim())),
-				uncommitted: git(["status", "--porcelain=v1", "-z", "--untracked-files=all"]).pipe(
-					Effect.map(parsePorcelain),
-				),
+					git(["diff", "--name-only", "--no-renames", `${base}...HEAD`]).pipe(
+						Effect.map(lines),
+					),
+				mergeBase: (base) =>
+					git(["merge-base", base, "HEAD"]).pipe(Effect.map((s) => s.trim())),
+				uncommitted: git([
+					"status",
+					"--porcelain=v1",
+					"-z",
+					"--untracked-files=all",
+				]).pipe(Effect.map(parsePorcelain)),
 				tagExists: (tag) =>
 					Effect.gen(function* () {
 						const dir = yield* root;
-						const result = yield* gitIn(dir, ["rev-parse", "-q", "--verify", `refs/tags/${tag}`]);
+						const result = yield* gitIn(dir, [
+							"rev-parse",
+							"-q",
+							"--verify",
+							`refs/tags/${tag}`,
+						]);
 						return result.exitCode === 0;
 					}),
 				commit: ({ paths, message }) =>
@@ -88,11 +119,16 @@ export const gitRepoLayer = (
 						yield* git(["add", "-A", "--", ...paths]);
 						yield* git(["commit", "-m", message, "--", ...paths]);
 					}),
-				tag: ({ name, message }) => git(["tag", "-a", name, "-m", message]).pipe(Effect.asVoid),
+				tag: ({ name, message }) =>
+					git(["tag", "-a", name, "-m", message]).pipe(Effect.asVoid),
 				push: ({ remote, branch, tag }) =>
-					git(["push", "--atomic", remote, `HEAD:refs/heads/${branch}`, `refs/tags/${tag}`]).pipe(
-						Effect.asVoid,
-					),
+					git([
+						"push",
+						"--atomic",
+						remote,
+						`HEAD:refs/heads/${branch}`,
+						`refs/tags/${tag}`,
+					]).pipe(Effect.asVoid),
 				head: git(["rev-parse", "HEAD"]).pipe(Effect.map((out) => out.trim())),
 				currentBranch: git(["branch", "--show-current"]).pipe(
 					Effect.map((out) => out.trim() || undefined),
@@ -102,7 +138,8 @@ export const gitRepoLayer = (
 					Effect.orElseSucceed(() => "unknown"),
 				),
 				tagsAtHead: git(["tag", "--points-at", "HEAD"]).pipe(Effect.map(lines)),
-				tagsWithPrefix: (prefix) => git(["tag", "--list", `${prefix}*`]).pipe(Effect.map(lines)),
+				tagsWithPrefix: (prefix) =>
+					git(["tag", "--list", `${prefix}*`]).pipe(Effect.map(lines)),
 				fetchBranch: ({ remote, branch, skipFetch }) =>
 					Effect.gen(function* () {
 						const tracking = `refs/remotes/${remote}/${branch}`;
@@ -119,7 +156,12 @@ export const gitRepoLayer = (
 				fileAt: ({ commit, path }) =>
 					Effect.gen(function* () {
 						const dir = yield* root;
-						const found = yield* gitIn(dir, ["rev-parse", "-q", "--verify", `${commit}:${path}`]);
+						const found = yield* gitIn(dir, [
+							"rev-parse",
+							"-q",
+							"--verify",
+							`${commit}:${path}`,
+						]);
 						if (found.exitCode !== 0) return undefined;
 						const blob = found.stdout.trim();
 						return { blob, text: yield* git(["cat-file", "blob", blob]) };
@@ -129,16 +171,35 @@ export const gitRepoLayer = (
 						Effect.gen(function* () {
 							const fail = (e: { readonly message: string }) =>
 								new RepoError({ message: `writing ${path}: ${e.message}` });
-							const scratch = yield* fs.makeTempDirectoryScoped().pipe(Effect.mapError(fail));
+							const scratch = yield* fs
+								.makeTempDirectoryScoped()
+								.pipe(Effect.mapError(fail));
 							const file = `${scratch}/contents`;
-							yield* fs.writeFileString(file, contents).pipe(Effect.mapError(fail));
+							yield* fs
+								.writeFileString(file, contents)
+								.pipe(Effect.mapError(fail));
 							const blob = (yield* git(["hash-object", "-w", file])).trim();
 							// A scratch index, so the working tree and the real index stay as they are.
 							const env = { GIT_INDEX_FILE: `${scratch}/index` };
 							yield* git(["read-tree", parent], env);
-							yield* git(["update-index", "--add", "--cacheinfo", `100644,${blob},${path}`], env);
+							yield* git(
+								[
+									"update-index",
+									"--add",
+									"--cacheinfo",
+									`100644,${blob},${path}`,
+								],
+								env,
+							);
 							const tree = (yield* git(["write-tree"], env)).trim();
-							return (yield* git(["commit-tree", tree, "-p", parent, "-m", message])).trim();
+							return (yield* git([
+								"commit-tree",
+								tree,
+								"-p",
+								parent,
+								"-m",
+								message,
+							])).trim();
 						}),
 					),
 				pushCommit: ({ remote, branch, commit }) =>
@@ -153,7 +214,9 @@ export const gitRepoLayer = (
 						if (result.exitCode === 0) return "pushed" as const;
 						if (/rejected|fetch first|non-fast-forward/.test(result.stderr))
 							return "rejected" as const;
-						return yield* new RepoError({ message: `git push failed: ${result.stderr.trim()}` });
+						return yield* new RepoError({
+							message: `git push failed: ${result.stderr.trim()}`,
+						});
 					}),
 				remoteRef: ({ remote, ref }) =>
 					git(["ls-remote", remote, ref]).pipe(
@@ -165,7 +228,9 @@ export const gitRepoLayer = (
 						),
 					),
 				pushRef: ({ remote, ref, commit }) =>
-					git(["push", "--quiet", "--force", remote, `${commit}:${ref}`]).pipe(Effect.asVoid),
+					git(["push", "--quiet", "--force", remote, `${commit}:${ref}`]).pipe(
+						Effect.asVoid,
+					),
 				fetchDeployRefs: ({ remote, branch }) =>
 					Effect.gen(function* () {
 						const tracking = `refs/remotes/${remote}/${branch}`;
@@ -180,17 +245,30 @@ export const gitRepoLayer = (
 							`+refs/heads/${branch}:${tracking}`,
 						]);
 						yield* fs
-							.writeFileString(yield* fetchedPath, `${new Date().toISOString()}\n`)
-							.pipe(Effect.mapError((e) => new RepoError({ message: e.message })));
+							.writeFileString(
+								yield* fetchedPath,
+								`${new Date().toISOString()}\n`,
+							)
+							.pipe(
+								Effect.mapError((e) => new RepoError({ message: e.message })),
+							);
 						return (yield* git(["rev-parse", tracking])).trim();
 					}),
 				lastFetched: Effect.gen(function* () {
-					const text = yield* fs.readFileString(yield* fetchedPath).pipe(Effect.option);
-					const date = Option.isSome(text) ? new Date(text.value.trim()) : undefined;
+					const text = yield* fs
+						.readFileString(yield* fetchedPath)
+						.pipe(Effect.option);
+					const date = Option.isSome(text)
+						? new Date(text.value.trim())
+						: undefined;
 					return date && !Number.isNaN(date.getTime()) ? date : undefined;
 				}),
 				refsUnder: (prefix) =>
-					git(["for-each-ref", "--format=%(refname) %(objectname)", prefix]).pipe(
+					git([
+						"for-each-ref",
+						"--format=%(refname) %(objectname)",
+						prefix,
+					]).pipe(
 						Effect.map(
 							(out) =>
 								new Map(
@@ -203,17 +281,34 @@ export const gitRepoLayer = (
 					),
 				remoteUrl: (remote) =>
 					Effect.gen(function* () {
-						const result = yield* gitIn(yield* root, ["remote", "get-url", remote]);
-						return result.exitCode === 0 ? result.stdout.trim() || undefined : undefined;
+						const result = yield* gitIn(yield* root, [
+							"remote",
+							"get-url",
+							remote,
+						]);
+						return result.exitCode === 0
+							? result.stdout.trim() || undefined
+							: undefined;
 					}),
 				addedIn: ({ ref, dir }) =>
-					git(["log", ref, "--diff-filter=A", "--format=%x00%H", "--name-only", "--", dir]).pipe(
+					git([
+						"log",
+						ref,
+						"--diff-filter=A",
+						"--format=%x00%H",
+						"--name-only",
+						"--",
+						dir,
+					]).pipe(
 						Effect.map((out) => {
 							const added = new Map<string, string>();
 							// Newest first, so the first commit seen for a file is its newest add.
-							for (const entry of out.split("\0").filter((e) => e.trim().length > 0)) {
+							for (const entry of out
+								.split("\0")
+								.filter((e) => e.trim().length > 0)) {
 								const [commit = "", ...files] = lines(entry);
-								for (const file of files) if (!added.has(file)) added.set(file, commit);
+								for (const file of files)
+									if (!added.has(file)) added.set(file, commit);
 							}
 							return added;
 						}),
@@ -221,7 +316,11 @@ export const gitRepoLayer = (
 				compare: ({ commit, base, remote }) =>
 					Effect.gen(function* () {
 						const behind = Number(
-							(yield* git(["rev-list", "--count", `${commit}..${base}`])).trim(),
+							(yield* git([
+								"rev-list",
+								"--count",
+								`${commit}..${base}`,
+							])).trim(),
 						);
 						const branches = lines(
 							yield* git([

@@ -23,9 +23,15 @@ export const processCommandsLayer: Layer.Layer<
 					);
 					const [program = "", ...args] = command;
 					return yield* run({ command: program, args, cwd, env }).pipe(
-						Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+						Effect.provideService(
+							ChildProcessSpawner.ChildProcessSpawner,
+							spawner,
+						),
 						Effect.mapError(
-							(e) => new CommandError({ message: `could not run ${program}: ${e.message}` }),
+							(e) =>
+								new CommandError({
+									message: `could not run ${program}: ${e.message}`,
+								}),
 						),
 					);
 				}),

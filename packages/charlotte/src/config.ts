@@ -66,7 +66,9 @@ export const isDerived = (
 	file.format === "json" && file.value !== undefined;
 
 /** A pre-release stage: one SemVer identifier that starts with a letter (`alpha`, `beta`, `rc`, `preview`). */
-export const PrereleaseStage = Schema.String.check(Schema.isPattern(/^[A-Za-z][0-9A-Za-z-]*$/));
+export const PrereleaseStage = Schema.String.check(
+	Schema.isPattern(/^[A-Za-z][0-9A-Za-z-]*$/),
+);
 
 const Prerelease = Schema.Struct({
 	/** The stages this product may use, in SemVer order (each sorts after the one before). */
@@ -102,7 +104,10 @@ const OutputChangedCondition = Schema.Struct({
 	outputChanged: Command,
 });
 
-export const BumpCondition = Schema.Union([ExitCodeCondition, OutputChangedCondition]);
+export const BumpCondition = Schema.Union([
+	ExitCodeCondition,
+	OutputChangedCondition,
+]);
 export type BumpCondition = typeof BumpCondition.Type;
 
 /** What an environment may deploy. */
@@ -200,7 +205,10 @@ type Dependency = typeof Dependency.Type;
 export interface DeployTarget {
 	/** Checked before a deploy to an environment with `checkDependencies`; charlotte sequences nothing. */
 	readonly dependsOn?: readonly Dependency[];
-	readonly [environment: string]: DeployStep | readonly Dependency[] | undefined;
+	readonly [environment: string]:
+		| DeployStep
+		| readonly Dependency[]
+		| undefined;
 }
 
 // Schema's own type for this intersects the two parts, which no object literal satisfies, so it's stated above.
@@ -217,8 +225,13 @@ export const stepsOf = (target: DeployTarget): [string, DeployStep][] =>
 			: [[key, value as DeployStep]],
 	);
 
-export const stepOf = (target: DeployTarget, environment: string): DeployStep | undefined =>
-	environment === "dependsOn" ? undefined : stepsOf(target).find(([e]) => e === environment)?.[1];
+export const stepOf = (
+	target: DeployTarget,
+	environment: string,
+): DeployStep | undefined =>
+	environment === "dependsOn"
+		? undefined
+		: stepsOf(target).find(([e]) => e === environment)?.[1];
 
 export const Product = Schema.Struct({
 	/** For people: "Notes". The product id when left out. */
@@ -313,14 +326,20 @@ export const CONFIG_PATH = ".charlotte/config.json";
 export const CHANGES_DIR = ".charlotte/changes";
 export const CONDITIONS_DIR = ".charlotte/conditions";
 
-export const tagPrefixOf = (id: string, product: Product): string => product.tagPrefix ?? `${id}-v`;
-export const nameOf = (id: string, product: Product): string => product.name ?? id;
+export const tagPrefixOf = (id: string, product: Product): string =>
+	product.tagPrefix ?? `${id}-v`;
+export const nameOf = (id: string, product: Product): string =>
+	product.name ?? id;
 /** Where an `outputChanged` condition's value from the last release is kept. */
 export const conditionOutputPath = (id: string, name: string): string =>
 	`${CONDITIONS_DIR}/${id}/${name}.txt`;
 export const DEPLOYS_DIR = ".charlotte/deploys";
-export const deployRecordPath = (id: string): string => `${DEPLOYS_DIR}/${id}.json`;
+export const deployRecordPath = (id: string): string =>
+	`${DEPLOYS_DIR}/${id}.json`;
 /** `<environment>/<product>/<target>` here points at the commit last deployed there, for an environment with `record: "ref"`. */
 export const DEPLOY_REFS = "refs/deploys/";
-export const deployRef = (environment: string, id: string, target: string): string =>
-	`${DEPLOY_REFS}${environment}/${id}/${target}`;
+export const deployRef = (
+	environment: string,
+	id: string,
+	target: string,
+): string => `${DEPLOY_REFS}${environment}/${id}/${target}`;

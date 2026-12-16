@@ -2,4 +2,4 @@
 charlotte: none
 ---
 
-Code style: tabs, double quotes, 100 columns. Formatting only.
+Code style: tabs, double quotes, 80 columns. Formatting only.

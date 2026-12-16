@@ -24,17 +24,24 @@ export interface Need {
  * Deploy needs in short: own targets with the same needs share a line, as
  * `ota, stores → migrations, functions`; then `releases after`.
  */
-export const describeNeed = (need: Pick<Need, "deploys" | "releaseAfter">): string => {
+export const describeNeed = (
+	need: Pick<Need, "deploys" | "releaseAfter">,
+): string => {
 	const byFrom = new Map<string, string[]>();
 	for (const d of need.deploys)
-		byFrom.set(d.from, [...(byFrom.get(d.from) ?? []), ...(d.to ? [d.to] : [])]);
+		byFrom.set(d.from, [
+			...(byFrom.get(d.from) ?? []),
+			...(d.to ? [d.to] : []),
+		]);
 	const byTo = new Map<string, string[]>();
 	for (const [from, to] of byFrom) {
 		const key = to.join(", ");
 		byTo.set(key, [...(byTo.get(key) ?? []), from]);
 	}
 	return [
-		...[...byTo].map(([to, from]) => (to ? `${from.join(", ")} → ${to}` : from.join(", "))),
+		...[...byTo].map(([to, from]) =>
+			to ? `${from.join(", ")} → ${to}` : from.join(", "),
+		),
 		...(need.releaseAfter ? ["releases after"] : []),
 	].join("; ");
 };
@@ -58,14 +65,18 @@ export interface ProductLinks {
 const coveredFolder = (pattern: string): string | undefined => {
 	const clean = pattern.replace(/^\.\//, "").replace(/\/$/, "");
 	if (!/[*?]/.test(clean)) return clean;
-	return clean.endsWith("/**") && !/[*?]/.test(clean.slice(0, -3)) ? clean.slice(0, -3) : undefined;
+	return clean.endsWith("/**") && !/[*?]/.test(clean.slice(0, -3))
+		? clean.slice(0, -3)
+		: undefined;
 };
 
 /** The folder part of a pattern before its first glob character. */
 const literalFolder = (pattern: string): string => {
 	const clean = pattern.replace(/^\.\//, "").replace(/\/$/, "");
 	const glob = clean.search(/[*?]/);
-	return glob === -1 ? clean : clean.slice(0, Math.max(0, clean.lastIndexOf("/", glob)));
+	return glob === -1
+		? clean
+		: clean.slice(0, Math.max(0, clean.lastIndexOf("/", glob)));
 };
 
 const within = (folder: string, outer: string): boolean =>
@@ -92,7 +103,10 @@ export const productLinks = (
 	const ids = Object.keys(products);
 	const links = new Map<string, ProductLinks>();
 	for (const [id, product] of Object.entries(products)) {
-		const needs = new Map<string, { deploys: DeployNeed[]; releaseAfter: boolean }>();
+		const needs = new Map<
+			string,
+			{ deploys: DeployNeed[]; releaseAfter: boolean }
+		>();
 		const need = (other: string) => {
 			const found = needs.get(other) ?? { deploys: [], releaseAfter: false };
 			needs.set(other, found);
@@ -100,8 +114,16 @@ export const productLinks = (
 		};
 		for (const [target, deploy] of Object.entries(product.deploy ?? {}))
 			for (const d of deploy.dependsOn ?? []) {
-				if (d.product === undefined || d.product === id || !(d.product in products)) continue;
-				need(d.product).deploys.push({ from: target, ...(d.target ? { to: d.target } : {}) });
+				if (
+					d.product === undefined ||
+					d.product === id ||
+					!(d.product in products)
+				)
+					continue;
+				need(d.product).deploys.push({
+					from: target,
+					...(d.target ? { to: d.target } : {}),
+				});
 			}
 		for (const other of product.releaseAfter ?? [])
 			if (other !== id && other in products) need(other).releaseAfter = true;
@@ -110,7 +132,9 @@ export const productLinks = (
 			const theirs = products[other]?.paths ?? [];
 			// Only what a product covers can overlap; a `!pattern` covers nothing.
 			const paths = product.paths.filter(
-				(p) => !isNegated(p) && theirs.some((t) => !isNegated(t) && pathsOverlap(p, t)),
+				(p) =>
+					!isNegated(p) &&
+					theirs.some((t) => !isNegated(t) && pathsOverlap(p, t)),
 			);
 			return paths.length > 0 ? [{ product: other, paths }] : [];
 		});
@@ -137,7 +161,10 @@ export interface Nest<T> {
  * by id. A product in a cycle goes no deeper than the product it would close it on.
  */
 export const nestByNeeds = <
-	T extends { readonly id: string; readonly needs: readonly { readonly product: string }[] },
+	T extends {
+		readonly id: string;
+		readonly needs: readonly { readonly product: string }[];
+	},
 >(
 	products: readonly T[],
 ): readonly Nest<T>[] => {
@@ -152,7 +179,8 @@ export const nestByNeeds = <
 		if (known !== undefined) return known;
 		const p = byId.get(id);
 		const above = p ? ups(p).filter((u) => !path.has(u)) : [];
-		const own = Math.max(-1, ...above.map((u) => depth(u, new Set([...path, id])))) + 1;
+		const own =
+			Math.max(-1, ...above.map((u) => depth(u, new Set([...path, id])))) + 1;
 		depths.set(id, own);
 		return own;
 	};
@@ -163,7 +191,9 @@ export const nestByNeeds = <
 			.filter((u) => depth(u, new Set()) < own)
 			.reduce<string | undefined>(
 				(best, u) =>
-					best !== undefined && depth(best, new Set()) >= depth(u, new Set()) ? best : u,
+					best !== undefined && depth(best, new Set()) >= depth(u, new Set())
+						? best
+						: u,
 				undefined,
 			);
 		if (parent !== undefined) parents.set(p.id, parent);

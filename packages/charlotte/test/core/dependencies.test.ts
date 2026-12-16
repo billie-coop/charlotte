@@ -8,7 +8,9 @@ import {
 	productLinks,
 } from "../../src/core/dependencies";
 
-const product = (overrides: Partial<Product> & Pick<Product, "paths">): Product => ({
+const product = (
+	overrides: Partial<Product> & Pick<Product, "paths">,
+): Product => ({
 	versionFiles: [{ file: "package.json", format: "json" }],
 	changelog: "CHANGELOG.md",
 	...overrides,
@@ -38,7 +40,12 @@ describe("productLinks", () => {
 			paths: ["apps/app/**", "packages/core/**"],
 			releaseAfter: ["core", "gone"],
 			deploy: {
-				ota: { dependsOn: [{ product: "db", target: "migrations" }, { product: "gone" }] },
+				ota: {
+					dependsOn: [
+						{ product: "db", target: "migrations" },
+						{ product: "gone" },
+					],
+				},
 				stores: {
 					dependsOn: [
 						{ product: "db", target: "migrations" },
@@ -100,7 +107,9 @@ describe("nestByNeeds", () => {
 	});
 	const shape = (nests: readonly Nest<{ id: string }>[]): unknown =>
 		nests.map((n) =>
-			n.children.length > 0 ? { [n.product.id]: shape(n.children) } : n.product.id,
+			n.children.length > 0
+				? { [n.product.id]: shape(n.children) }
+				: n.product.id,
 		);
 
 	it("puts what nothing else is needed by at the top, each product once under its deepest need", () => {
@@ -111,12 +120,20 @@ describe("nestByNeeds", () => {
 			p("web", "db"),
 			p("db"),
 		]);
-		expect(shape(nests)).toEqual([{ db: [{ viewer: ["mobile"] }, "web"] }, "site"]);
+		expect(shape(nests)).toEqual([
+			{ db: [{ viewer: ["mobile"] }, "web"] },
+			"site",
+		]);
 		expect(nests[0]?.children[0]?.children[0]?.parent).toBe("viewer");
 	});
 
 	it("leaves out needs of products not given, and ends a cycle", () => {
-		expect(shape(nestByNeeds([p("app", "elsewhere"), p("lib")]))).toEqual(["app", "lib"]);
-		expect(shape(nestByNeeds([p("a", "b"), p("b", "a")]))).toEqual([{ b: ["a"] }]);
+		expect(shape(nestByNeeds([p("app", "elsewhere"), p("lib")]))).toEqual([
+			"app",
+			"lib",
+		]);
+		expect(shape(nestByNeeds([p("a", "b"), p("b", "a")]))).toEqual([
+			{ b: ["a"] },
+		]);
 	});
 });

@@ -69,7 +69,11 @@ const gated: Product = {
 	...plain,
 	bumpConditions: [{ name: "native", bump: "minor", outputChanged: ["true"] }],
 };
-const unchanged: ConditionOutcome = { _tag: "NotMet", name: "native", bump: "minor" };
+const unchanged: ConditionOutcome = {
+	_tag: "NotMet",
+	name: "native",
+	bump: "minor",
+};
 const changed: ConditionOutcome = {
 	_tag: "Met",
 	name: "native",
@@ -93,18 +97,30 @@ describe("semver", () => {
 	};
 	const bumped = (text: string, bump: "patch" | "minor" | "major") =>
 		formatVersion(bumpVersion(v(text), bump));
-	const next = (text: string, bump: "patch" | "minor" | "major", stage?: string) =>
-		formatVersion(nextVersion({ current: v(text), bump, stage }));
+	const next = (
+		text: string,
+		bump: "patch" | "minor" | "major",
+		stage?: string,
+	) => formatVersion(nextVersion({ current: v(text), bump, stage }));
 
 	it("parses and bumps", () => {
-		expect(parseVersion("1.20.3")).toEqual({ major: 1, minor: 20, patch: 3, prerelease: [] });
+		expect(parseVersion("1.20.3")).toEqual({
+			major: 1,
+			minor: 20,
+			patch: 3,
+			prerelease: [],
+		});
 		expect(bumped("1.20.3", "patch")).toBe("1.20.4");
 		expect(bumped("1.20.3", "minor")).toBe("1.21.0");
 		expect(bumped("1.20.3", "major")).toBe("2.0.0");
 	});
 	it("parses pre-releases, numbers as numbers", () => {
 		expect(parseVersion("1.0.0-rc.2")?.prerelease).toEqual(["rc", 2]);
-		expect(parseVersion("1.0.0-x-y.0a.10")?.prerelease).toEqual(["x-y", "0a", 10]);
+		expect(parseVersion("1.0.0-x-y.0a.10")?.prerelease).toEqual([
+			"x-y",
+			"0a",
+			10,
+		]);
 		expect(formatVersion(v("1.0.0-alpha.beta.3"))).toBe("1.0.0-alpha.beta.3");
 	});
 	it("rejects anything but SemVer, and build metadata", () => {
@@ -129,8 +145,12 @@ describe("semver", () => {
 			"1.1.0",
 		];
 		for (let i = 1; i < chain.length; i++) {
-			expect(compareVersions(v(chain[i - 1] ?? ""), v(chain[i] ?? ""))).toBeLessThan(0);
-			expect(compareVersions(v(chain[i] ?? ""), v(chain[i - 1] ?? ""))).toBeGreaterThan(0);
+			expect(
+				compareVersions(v(chain[i - 1] ?? ""), v(chain[i] ?? "")),
+			).toBeLessThan(0);
+			expect(
+				compareVersions(v(chain[i] ?? ""), v(chain[i - 1] ?? "")),
+			).toBeGreaterThan(0);
 		}
 		expect(compareVersions(v("1.0.0-rc.1"), v("1.0.0-rc.1"))).toBe(0);
 	});
@@ -176,7 +196,9 @@ describe("change files", () => {
 		expect(result.change.note).toBe("Times follow you.");
 	});
 	it("allows no note when nothing releases", () => {
-		expect(parseChangeFile("a.md", "---\nnotes: none\n---\n")._tag).toBe("Parsed");
+		expect(parseChangeFile("a.md", "---\nnotes: none\n---\n")._tag).toBe(
+			"Parsed",
+		);
 	});
 	it.each([
 		["no front matter", "Just text"],
@@ -188,20 +210,31 @@ describe("change files", () => {
 		expect(parseChangeFile("a.md", text)._tag).toBe("Invalid");
 	});
 	it("writes what Markdown formatters leave alone", () => {
-		expect(formatChangeFile(new Map([["notes", "minor"]]), "  Better search\n")).toBe(
-			"---\nnotes: minor\n---\n\nBetter search\n",
+		expect(
+			formatChangeFile(new Map([["notes", "minor"]]), "  Better search\n"),
+		).toBe("---\nnotes: minor\n---\n\nBetter search\n");
+		expect(formatChangeFile(new Map([["notes", "none"]]), "")).toBe(
+			"---\nnotes: none\n---\n",
 		);
-		expect(formatChangeFile(new Map([["notes", "none"]]), "")).toBe("---\nnotes: none\n---\n");
 	});
 	it("round-trips through formatChangeFile", () => {
-		const text = formatChangeFile(new Map([["notes", "minor"]]), "Better search");
+		const text = formatChangeFile(
+			new Map([["notes", "minor"]]),
+			"Better search",
+		);
 		const result = parseChangeFile("a.md", text);
-		expect(result._tag === "Parsed" && result.change.note).toBe("Better search");
+		expect(result._tag === "Parsed" && result.change.note).toBe(
+			"Better search",
+		);
 	});
 	it("takes one product out", () => {
 		const c = change("a.md", { calendar: "minor", clock: "minor" });
-		expect([...(withoutProduct(c, "calendar")?.products.keys() ?? [])]).toEqual(["clock"]);
-		expect(withoutProduct(change("b.md", { calendar: "minor" }), "calendar")).toBeUndefined();
+		expect([...(withoutProduct(c, "calendar")?.products.keys() ?? [])]).toEqual(
+			["clock"],
+		);
+		expect(
+			withoutProduct(change("b.md", { calendar: "minor" }), "calendar"),
+		).toBeUndefined();
 	});
 	it("makes a slug", () => {
 		expect(slugFromNote("Times follow your time zone when you travel.")).toBe(
@@ -212,19 +245,35 @@ describe("change files", () => {
 
 describe("globs", () => {
 	it("matches folders, ** and *", () => {
-		expect(matchesAny("apps/calendar/src/main.zig", ["apps/calendar"])).toBe(true);
-		expect(matchesAny("apps/calendar-mobile/app.json", ["apps/calendar"])).toBe(false);
-		expect(matchesAny("apps/calendar-mobile/app.json", ["apps/calendar-mobile/**"])).toBe(true);
+		expect(matchesAny("apps/calendar/src/main.zig", ["apps/calendar"])).toBe(
+			true,
+		);
+		expect(matchesAny("apps/calendar-mobile/app.json", ["apps/calendar"])).toBe(
+			false,
+		);
 		expect(
-			matchesAny("packages/time-core/apple/Shell/x.swift", ["packages/time-core/**/*.swift"]),
+			matchesAny("apps/calendar-mobile/app.json", ["apps/calendar-mobile/**"]),
 		).toBe(true);
-		expect(matchesAny("packages/time-core/x.swift", ["packages/time-core/**/*.swift"])).toBe(true);
+		expect(
+			matchesAny("packages/time-core/apple/Shell/x.swift", [
+				"packages/time-core/**/*.swift",
+			]),
+		).toBe(true);
+		expect(
+			matchesAny("packages/time-core/x.swift", [
+				"packages/time-core/**/*.swift",
+			]),
+		).toBe(true);
 		expect(matchesAny("apps/a/b.ts", ["apps/*/b.ts"])).toBe(true);
 		expect(matchesAny("apps/a/c/b.ts", ["apps/*/b.ts"])).toBe(false);
 	});
 
 	it("leaves out what a !pattern matches, wherever it is in the list", () => {
-		const paths = ["!packages/x/**/*.test.ts", "packages/x/**", "!packages/x/README.md"];
+		const paths = [
+			"!packages/x/**/*.test.ts",
+			"packages/x/**",
+			"!packages/x/README.md",
+		];
 		expect(matchesAny("packages/x/src/a.ts", paths)).toBe(true);
 		expect(matchesAny("packages/x/src/a.test.ts", paths)).toBe(false);
 		expect(matchesAny("packages/x/README.md", paths)).toBe(false);
@@ -233,25 +282,43 @@ describe("globs", () => {
 });
 
 describe("ignored keys", () => {
-	const pkg = (o: Record<string, unknown>) => JSON.stringify({ name: "x", version: "1.0.0", ...o });
+	const pkg = (o: Record<string, unknown>) =>
+		JSON.stringify({ name: "x", version: "1.0.0", ...o });
 	it("counts a JSON file the same once the keys are removed, in any key order", () => {
 		const keys = ["devDependencies", "scripts.lint"];
 		expect(
 			sameIgnoringKeys(
-				pkg({ devDependencies: { a: "1" }, scripts: { lint: "a", build: "b" } }),
-				JSON.stringify({ scripts: { build: "b", lint: "c" }, version: "1.0.0", name: "x" }),
+				pkg({
+					devDependencies: { a: "1" },
+					scripts: { lint: "a", build: "b" },
+				}),
+				JSON.stringify({
+					scripts: { build: "b", lint: "c" },
+					version: "1.0.0",
+					name: "x",
+				}),
 				keys,
 			),
 		).toBe(true);
-		expect(sameIgnoringKeys(pkg({}), pkg({ dependencies: { a: "1" } }), keys)).toBe(false);
 		expect(
-			sameIgnoringKeys(pkg({ scripts: { build: "b" } }), pkg({ scripts: { build: "c" } }), keys),
+			sameIgnoringKeys(pkg({}), pkg({ dependencies: { a: "1" } }), keys),
+		).toBe(false);
+		expect(
+			sameIgnoringKeys(
+				pkg({ scripts: { build: "b" } }),
+				pkg({ scripts: { build: "c" } }),
+				keys,
+			),
 		).toBe(false);
 	});
 
 	it("counts a file added, deleted or that will not parse as changed", () => {
-		expect(sameIgnoringKeys(undefined, pkg({}), ["devDependencies"])).toBe(false);
-		expect(sameIgnoringKeys(pkg({}), undefined, ["devDependencies"])).toBe(false);
+		expect(sameIgnoringKeys(undefined, pkg({}), ["devDependencies"])).toBe(
+			false,
+		);
+		expect(sameIgnoringKeys(pkg({}), undefined, ["devDependencies"])).toBe(
+			false,
+		);
 		expect(sameIgnoringKeys("{", pkg({}), ["devDependencies"])).toBe(false);
 	});
 });
@@ -266,7 +333,9 @@ describe("changelog", () => {
 		],
 	});
 	it("renders bullets in the order given", () => {
-		expect(section).toBe("## 1.2.0 (2026-12-09)\n\n- First\n  more\n- Second\n");
+		expect(section).toBe(
+			"## 1.2.0 (2026-12-09)\n\n- First\n  more\n- Second\n",
+		);
 	});
 	it("puts a blank line after a note of several paragraphs or a list, as formatters do", () => {
 		const long = renderSection({
@@ -284,7 +353,11 @@ describe("changelog", () => {
 		);
 	});
 	it("creates, then prepends", () => {
-		const first = prependSection({ existing: undefined, title: "Calendar changelog", section });
+		const first = prependSection({
+			existing: undefined,
+			title: "Calendar changelog",
+			section,
+		});
 		expect(first).toBe(`# Calendar changelog\n\n${section}`);
 		const next = renderSection({
 			version: "1.3.0",
@@ -347,7 +420,9 @@ describe("changelog", () => {
 		expect(next.endsWith(before.slice("# Changelog\n\n".length))).toBe(true);
 		// Only charlotte's part is read: the last section stops at the divider, and old headings aren't found.
 		expect(sectionFor(next, "0.2.0")).toBe("- First from charlotte.");
-		expect(sectionFor(`${next}\n## 0.1.0\n\n- Older.\n`, "0.1.0")).toBeUndefined();
+		expect(
+			sectionFor(`${next}\n## 0.1.0\n\n- Older.\n`, "0.1.0"),
+		).toBeUndefined();
 	});
 	it("finds the divider after a formatter rewrote its rule and emphasis", () => {
 		const formatted = `# C\n\n## 0.2.0 (2026-12-12)\n\n- One.\n\n***\n\n*${DIVIDER_NOTE}*\n\n## 0.1.0\n`;
@@ -430,13 +505,20 @@ describe("conditions", () => {
 		]);
 	});
 	it("finds the newest release tag by version", () => {
-		expect(newestTag("app-v", ["app-v1.9.0", "app-v1.10.0", "app-vx", "other-v9.0.0"])).toBe(
-			"app-v1.10.0",
+		expect(
+			newestTag("app-v", [
+				"app-v1.9.0",
+				"app-v1.10.0",
+				"app-vx",
+				"other-v9.0.0",
+			]),
+		).toBe("app-v1.10.0");
+		expect(
+			newestTag("app-v", ["app-v1.0.0-rc.2", "app-v1.0.0", "app-v1.0.0-rc.10"]),
+		).toBe("app-v1.0.0");
+		expect(newestTag("app-v", ["app-v1.0.0-rc.2", "app-v1.0.0-rc.10"])).toBe(
+			"app-v1.0.0-rc.10",
 		);
-		expect(newestTag("app-v", ["app-v1.0.0-rc.2", "app-v1.0.0", "app-v1.0.0-rc.10"])).toBe(
-			"app-v1.0.0",
-		);
-		expect(newestTag("app-v", ["app-v1.0.0-rc.2", "app-v1.0.0-rc.10"])).toBe("app-v1.0.0-rc.10");
 		expect(newestTag("app-v", [])).toBeUndefined();
 	});
 });
@@ -449,7 +531,10 @@ describe("templates", () => {
 			text: "1.38.0",
 		});
 		expect(
-			renderTemplate("{sdk}{major:3}{minor:2}{patch:2}", { ...versionValues(v), sdk: "58" }),
+			renderTemplate("{sdk}{major:3}{minor:2}{patch:2}", {
+				...versionValues(v),
+				sdk: "58",
+			}),
 		).toEqual({ _tag: "Rendered", text: "580013807" });
 	});
 	it("refuses unknown placeholders and values wider than their slot", () => {
@@ -457,7 +542,12 @@ describe("templates", () => {
 		expect(renderTemplate("{minor:1}", versionValues(v))._tag).toBe("Invalid");
 	});
 	const stages = ["alpha", "beta", "rc"];
-	const pre = (prerelease: (string | number)[]) => ({ major: 0, minor: 2, patch: 0, prerelease });
+	const pre = (prerelease: (string | number)[]) => ({
+		major: 0,
+		minor: 2,
+		patch: 0,
+		prerelease,
+	});
 	const store = "{major:2}{minor:2}{patch:2}{preStage:1}{preNumber:2}";
 	it("gives pre-release placeholders, with the base as major, minor and patch", () => {
 		expect(versionValues(pre(["beta", 3]), stages)).toMatchObject({
@@ -474,20 +564,34 @@ describe("templates", () => {
 			preStage: "4",
 			preNumber: "0",
 		});
-		expect(versionValues(pre(["nope", 1]), stages)).not.toHaveProperty("preStage");
+		expect(versionValues(pre(["nope", 1]), stages)).not.toHaveProperty(
+			"preStage",
+		);
 	});
 	it("makes store numbers that go up through a cycle", () => {
-		const cycle = [pre(["alpha", 5]), pre(["beta", 0]), pre(["rc", 2]), pre([])].map((p) => {
+		const cycle = [
+			pre(["alpha", 5]),
+			pre(["beta", 0]),
+			pre(["rc", 2]),
+			pre([]),
+		].map((p) => {
 			const r = renderTemplate(store, versionValues(p, stages));
 			return r._tag === "Rendered" ? Number(r.text) : Number.NaN;
 		});
 		expect(cycle).toEqual([200105, 200200, 200302, 200400]);
-		expect(renderTemplate(store, versionValues(pre(["rc", 100]), stages))._tag).toBe("Invalid");
+		expect(
+			renderTemplate(store, versionValues(pre(["rc", 100]), stages))._tag,
+		).toBe("Invalid");
 	});
 });
 
 describe("decideRelease", () => {
-	const base = { id: "calendar", currentVersion: "1.1.0", allowMajor: false, conditions: [] };
+	const base = {
+		id: "calendar",
+		currentVersion: "1.1.0",
+		allowMajor: false,
+		conditions: [],
+	};
 	it("takes the largest bump and uses none-only files too", () => {
 		const d = decideRelease({
 			...base,
@@ -530,19 +634,22 @@ describe("decideRelease", () => {
 		});
 		expect(d._tag === "Release" && d.version).toBe("1.1.1");
 	});
-	it.each([changed, noBaseline])("refuses a patch when a condition needs a minor", (c) => {
-		const d = decideRelease({
-			...base,
-			conditions: [c],
-			product: gated,
-			changes: [change("a.md", { calendar: "patch" })],
-		});
-		expect(d._tag === "Refused" && d.reasons).toEqual([
-			"a patch for calendar can’t ship:",
-			...c.reasons.map((r) => `  ${r}`),
-			"Mark one of its change files minor, then release again.",
-		]);
-	});
+	it.each([changed, noBaseline])(
+		"refuses a patch when a condition needs a minor",
+		(c) => {
+			const d = decideRelease({
+				...base,
+				conditions: [c],
+				product: gated,
+				changes: [change("a.md", { calendar: "patch" })],
+			});
+			expect(d._tag === "Refused" && d.reasons).toEqual([
+				"a patch for calendar can’t ship:",
+				...c.reasons.map((r) => `  ${r}`),
+				"Mark one of its change files minor, then release again.",
+			]);
+		},
+	);
 	it("releases a minor whatever the condition says, without raising a patch", () => {
 		const d = decideRelease({
 			...base,
@@ -565,7 +672,10 @@ describe("decideRelease", () => {
 		const d = decideRelease({
 			...base,
 			product: after,
-			changes: [change("a.md", { calendar: "minor" }), change("b.md", { core: "patch" })],
+			changes: [
+				change("a.md", { calendar: "minor" }),
+				change("b.md", { core: "patch" }),
+			],
 		});
 		expect(d._tag === "Refused" && d.reasons).toEqual([
 			"release core first: it has pending change files (releaseAfter)",
@@ -580,18 +690,31 @@ describe("decideRelease", () => {
 	it("cuts pre-releases in the product’s stage and graduates without one", () => {
 		const staged = (stage?: string): Product => ({
 			...plain,
-			prerelease: { stages: ["alpha", "beta", "rc"], ...(stage ? { stage } : {}) },
+			prerelease: {
+				stages: ["alpha", "beta", "rc"],
+				...(stage ? { stage } : {}),
+			},
 		});
-		const decide = (currentVersion: string, product: Product, kind: ChangeKind = "patch") =>
+		const decide = (
+			currentVersion: string,
+			product: Product,
+			kind: ChangeKind = "patch",
+		) =>
 			decideRelease({
 				...base,
 				product,
 				currentVersion,
 				changes: [change("a.md", { calendar: kind })],
 			});
-		expect(decide("0.1.0", staged("alpha"), "minor")).toMatchObject({ version: "0.2.0-alpha.0" });
-		expect(decide("0.2.0-alpha.0", staged("alpha"))).toMatchObject({ version: "0.2.0-alpha.1" });
-		expect(decide("0.2.0-alpha.1", staged("rc"))).toMatchObject({ version: "0.2.0-rc.0" });
+		expect(decide("0.1.0", staged("alpha"), "minor")).toMatchObject({
+			version: "0.2.0-alpha.0",
+		});
+		expect(decide("0.2.0-alpha.0", staged("alpha"))).toMatchObject({
+			version: "0.2.0-alpha.1",
+		});
+		expect(decide("0.2.0-alpha.1", staged("rc"))).toMatchObject({
+			version: "0.2.0-rc.0",
+		});
 		expect(decide("0.2.0-rc.3", staged())).toMatchObject({ version: "0.2.0" });
 		expect(decide("0.2.0-rc.3", staged("beta"))).toEqual({
 			_tag: "Refused",
@@ -614,15 +737,25 @@ describe("decideRelease", () => {
 
 	it("needs --major for a major", () => {
 		const changes = [change("a.md", { calendar: "major" })];
-		expect(decideRelease({ ...base, product: storeOnly, changes })._tag).toBe("Refused");
-		const d = decideRelease({ ...base, allowMajor: true, product: storeOnly, changes });
+		expect(decideRelease({ ...base, product: storeOnly, changes })._tag).toBe(
+			"Refused",
+		);
+		const d = decideRelease({
+			...base,
+			allowMajor: true,
+			product: storeOnly,
+			changes,
+		});
 		expect(d._tag === "Release" && d.version).toBe("2.0.0");
 	});
 });
 
 describe("checkBranch", () => {
 	const config = {
-		products: { calendar: storeOnly, gated: { ...gated, paths: ["apps/gated/**"] } },
+		products: {
+			calendar: storeOnly,
+			gated: { ...gated, paths: ["apps/gated/**"] },
+		},
 	};
 	const parsed = (...changes: ChangeFile[]) =>
 		changes.map((c) => ({ _tag: "Parsed" as const, change: c }));
@@ -656,7 +789,13 @@ describe("checkBranch", () => {
 	it("lets a product with optional change files change without one", () => {
 		const result = checkBranch({
 			config: {
-				products: { site: { ...storeOnly, paths: ["apps/site/**"], changeFiles: "optional" } },
+				products: {
+					site: {
+						...storeOnly,
+						paths: ["apps/site/**"],
+						changeFiles: "optional",
+					},
+				},
 			},
 			changedFiles: ["apps/site/index.html"],
 			parsed: [],
@@ -676,7 +815,10 @@ describe("checkBranch", () => {
 	it("fails unknown products, invalid files and bumps below the minimum", () => {
 		const result = run({
 			parsed: [
-				...parsed(change("a.md", { nope: "minor" }), change("b.md", { calendar: "patch" })),
+				...parsed(
+					change("a.md", { nope: "minor" }),
+					change("b.md", { calendar: "patch" }),
+				),
 				{ _tag: "Invalid", name: "c.md", reason: "has no front matter" },
 			],
 		});
@@ -710,7 +852,10 @@ describe("checkBranch", () => {
 		expect(patch.problems.length).toBeGreaterThan(0);
 		const minor = run({
 			changedFiles: ["apps/gated/a.ts", ".charlotte/changes/a.md"],
-			parsed: parsed(change("a.md", { gated: "patch" }), change("b.md", { gated: "minor" })),
+			parsed: parsed(
+				change("a.md", { gated: "patch" }),
+				change("b.md", { gated: "minor" }),
+			),
 			touchedChangeFiles: ["a.md"],
 			conditions,
 		});
@@ -718,7 +863,9 @@ describe("checkBranch", () => {
 	});
 	it("leaves an unrelated branch alone when a condition is met", () => {
 		const conditions = new Map([["gated", [noBaseline]]]);
-		expect(run({ changedFiles: ["README.md"], conditions }).problems).toEqual([]);
+		expect(run({ changedFiles: ["README.md"], conditions }).problems).toEqual(
+			[],
+		);
 	});
 });
 
@@ -762,13 +909,18 @@ describe("deploy config", () => {
 				a: site({
 					update: {
 						production: { ...step, from: "ci" },
-						dependsOn: [{ target: "stores", match: "{major}.{minor}" }, { match: "{sdk}" }],
+						dependsOn: [
+							{ target: "stores", match: "{major}.{minor}" },
+							{ match: "{sdk}" },
+						],
 					},
 					stores: { production: { ...step, from: "anywhere" } },
 				}),
 			},
 		} as never);
-		expect(problems).toEqual(["a update: a dependency on another of its own targets names it"]);
+		expect(problems).toEqual([
+			"a update: a dependency on another of its own targets names it",
+		]);
 		expect(
 			deployConfigProblems({
 				environments,
@@ -782,7 +934,9 @@ describe("deploy config", () => {
 					}),
 				},
 			} as never),
-		).toEqual(['a update: {sdk} in match "{sdk}" is not a version placeholder']);
+		).toEqual([
+			'a update: {sdk} in match "{sdk}" is not a version placeholder',
+		]);
 		expect(
 			deployConfigProblems({
 				environments,
@@ -790,7 +944,13 @@ describe("deploy config", () => {
 					a: site({
 						update: {
 							production: { ...step, from: "ci" },
-							dependsOn: [{ target: "stores", match: "{major}.{preStage}", atLeast: "1.0.0-rc.1" }],
+							dependsOn: [
+								{
+									target: "stores",
+									match: "{major}.{preStage}",
+									atLeast: "1.0.0-rc.1",
+								},
+							],
 						},
 						stores: { production: { ...step, from: "anywhere" } },
 					}),
@@ -833,7 +993,10 @@ describe("deploy config", () => {
 
 	it("takes only stages that are one SemVer word starting with a letter", () => {
 		const decodes = (stages: string[]) =>
-			Schema.is(Product)({ ...plain, prerelease: { stages, stage: stages[0] } });
+			Schema.is(Product)({
+				...plain,
+				prerelease: { stages, stage: stages[0] },
+			});
 		expect(decodes(["alpha", "beta", "rc", "pre-view2"])).toBe(true);
 		expect(decodes(["1beta"])).toBe(false);
 		expect(decodes(["beta.1"])).toBe(false);
@@ -844,7 +1007,10 @@ describe("deploy config", () => {
 	it("checks pre-release stages", () => {
 		const problems = releaseConfigProblems({
 			products: {
-				a: { ...plain, prerelease: { stages: ["beta", "alpha", "alpha"], stage: "rc" } },
+				a: {
+					...plain,
+					prerelease: { stages: ["beta", "alpha", "alpha"], stage: "rc" },
+				},
 				b: {
 					...plain,
 					versionFiles: [{ file: "CMakeLists.txt", format: "cmake" }],
@@ -854,7 +1020,12 @@ describe("deploy config", () => {
 					...plain,
 					versionFiles: [
 						{ file: "package.json", format: "json" },
-						{ file: "app.json", format: "json", key: "code", value: "{preStage}{preNumber:2}" },
+						{
+							file: "app.json",
+							format: "json",
+							key: "code",
+							value: "{preStage}{preNumber:2}",
+						},
 					],
 					prerelease: { stages: ["alpha", "beta", "rc"] },
 				},
@@ -870,18 +1041,37 @@ describe("deploy config", () => {
 
 	it("needs environments once a product deploys, each named and each behaviour consistent", () => {
 		expect(
-			deployConfigProblems({ products: { a: site({ web: { staging: step } }) } } as never),
+			deployConfigProblems({
+				products: { a: site({ web: { staging: step } }) },
+			} as never),
 		).toEqual([
 			'products deploy, but the config declares no environments: add "environments" (see Deploys in the docs)',
 		]);
-		expect(deployConfigProblems({ products: { a: site({}) } } as never)).toEqual([]);
+		expect(
+			deployConfigProblems({ products: { a: site({}) } } as never),
+		).toEqual([]);
 		expect(
 			deployConfigProblems({
 				environments: {
 					Dev: { deploys: "any-commit", record: "ref", from: "anywhere" },
-					preview: { deploys: "any-commit", record: "ref", from: "anywhere", rollback: "redeploy" },
-					beta: { deploys: "release", record: "ref", from: "ci", recordOnly: true },
-					data: { deploys: "main", record: "ref", from: "ci", checkDependencies: true },
+					preview: {
+						deploys: "any-commit",
+						record: "ref",
+						from: "anywhere",
+						rollback: "redeploy",
+					},
+					beta: {
+						deploys: "release",
+						record: "ref",
+						from: "ci",
+						recordOnly: true,
+					},
+					data: {
+						deploys: "main",
+						record: "ref",
+						from: "ci",
+						checkDependencies: true,
+					},
 				},
 				products: {},
 			} as never),
@@ -924,7 +1114,11 @@ describe("deploy config", () => {
 				environments,
 				products: {
 					a: site({
-						web: { staging: step, production: step, dependsOn: [{ product: "b" }] },
+						web: {
+							staging: step,
+							production: step,
+							dependsOn: [{ product: "b" }],
+						},
 					}),
 					b: site({ db: { staging: step } }),
 				},
@@ -933,7 +1127,9 @@ describe("deploy config", () => {
 	});
 
 	it("merges a step’s overrides over its environment", () => {
-		expect(settingsFor(environments.production, { ...step, from: "anywhere" })).toEqual({
+		expect(
+			settingsFor(environments.production, { ...step, from: "anywhere" }),
+		).toEqual({
 			deploys: "release",
 			record: "file",
 			from: "anywhere",
@@ -941,7 +1137,9 @@ describe("deploy config", () => {
 			recordOnly: true,
 			checkDependencies: true,
 		});
-		expect(settingsFor(environments.production, { ...step, deploys: "main" })).toEqual({
+		expect(
+			settingsFor(environments.production, { ...step, deploys: "main" }),
+		).toEqual({
 			deploys: "main",
 			record: "file",
 			from: "ci",
@@ -988,7 +1186,10 @@ describe("deploy config", () => {
 			record,
 		});
 		expect(Object.keys(third.targets)).toEqual(["update", "stores"]);
-		expect(Object.keys(third.targets.stores ?? {})).toEqual(["production", "beta"]);
+		expect(Object.keys(third.targets.stores ?? {})).toEqual([
+			"production",
+			"beta",
+		]);
 	});
 });
 
@@ -1026,16 +1227,21 @@ describe("deployDecision with pre-releases", () => {
 			_tag: "Deploy",
 			version: "0.2.0",
 		});
-		expect(deployDecision(facts({ tagsAtHead: ["a-v0.2.0-rc.10"] }))._tag).toBe("Refused");
-		expect(deployDecision(facts({ tagsAtHead: ["a-v0.2.0-rc.10"], rollback: true }))).toMatchObject(
-			{ _tag: "Deploy", version: "0.2.0-rc.10" },
+		expect(deployDecision(facts({ tagsAtHead: ["a-v0.2.0-rc.10"] }))._tag).toBe(
+			"Refused",
 		);
+		expect(
+			deployDecision(facts({ tagsAtHead: ["a-v0.2.0-rc.10"], rollback: true })),
+		).toMatchObject({ _tag: "Deploy", version: "0.2.0-rc.10" });
 	});
 
 	it("deploys a pre-release that is the newest tag", () => {
 		expect(
 			deployDecision(
-				facts({ tagsAtHead: ["a-v0.3.0-alpha.0"], productTags: ["a-v0.2.0", "a-v0.3.0-alpha.0"] }),
+				facts({
+					tagsAtHead: ["a-v0.3.0-alpha.0"],
+					productTags: ["a-v0.2.0", "a-v0.3.0-alpha.0"],
+				}),
 			),
 		).toMatchObject({ _tag: "Deploy", version: "0.3.0-alpha.0" });
 	});
@@ -1052,8 +1258,14 @@ describe("deployDecision with pre-releases", () => {
 					inCi,
 				}),
 			);
-		expect(anyCommit("anywhere", false)).toEqual({ _tag: "Deploy", checks: [] });
-		expect(anyCommit("ci", true)).toMatchObject({ _tag: "Deploy", checks: [{ name: "from" }] });
+		expect(anyCommit("anywhere", false)).toEqual({
+			_tag: "Deploy",
+			checks: [],
+		});
+		expect(anyCommit("ci", true)).toMatchObject({
+			_tag: "Deploy",
+			checks: [{ name: "from" }],
+		});
 		expect(anyCommit("ci", false)).toMatchObject({
 			_tag: "Refused",
 			reasons: ["a deploys to dev only from CI"],
@@ -1084,7 +1296,9 @@ describe("groupProducts", () => {
 			{ id: "notes-core", group: "Notes" },
 			{ id: "shop-mobile", group: "Shop" },
 		]);
-		expect([...groups].map(([group, ps]) => [group, ps.map((p) => p.id)])).toEqual([
+		expect(
+			[...groups].map(([group, ps]) => [group, ps.map((p) => p.id)]),
+		).toEqual([
 			["Notes", ["notes-core", "notes-mobile"]],
 			["Shop", ["shop-mobile", "shop-web"]],
 			["Other", ["loose"]],

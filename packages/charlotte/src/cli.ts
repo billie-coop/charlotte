@@ -20,9 +20,21 @@ import { BUMPS } from "./core/semver";
 import type { CharlotteError, DeployFailed, DeployRefused } from "./errors";
 import { ConfigError } from "./errors";
 import { type DeployEvent, type DeployOutcome, deploy } from "./ops/deploy";
-import { renderEvent, renderOutcome, renderPlan, renderStopped } from "./ops/deployView";
+import {
+	renderEvent,
+	renderOutcome,
+	renderPlan,
+	renderStopped,
+} from "./ops/deployView";
 import { add, check, status } from "./ops/inspect";
-import { commit, notes, publishRelease, push, readPlan, writePlan } from "./ops/publish";
+import {
+	commit,
+	notes,
+	publishRelease,
+	push,
+	readPlan,
+	writePlan,
+} from "./ops/publish";
 import { renderStatus } from "./ops/statusView";
 import { colorOn } from "./ops/style";
 import { version } from "./ops/version";
@@ -36,13 +48,21 @@ const describeError = (error: CharlotteError): string[] => {
 		case "DeployRefused":
 			return ["Deploy refused:", ...error.reasons];
 		case "DeployFailed":
-			return [`${error.product} deploy failed: ${error.message}`, "Nothing was recorded."];
+			return [
+				`${error.product} deploy failed: ${error.message}`,
+				"Nothing was recorded.",
+			];
 		case "CheckFailed":
-			return ["Change files need attention:", ...error.problems.map((p) => `- ${p}`)];
+			return [
+				"Change files need attention:",
+				...error.problems.map((p) => `- ${p}`),
+			];
 		case "FileError":
 			return [`${error.path}: ${error.message}`];
 		case "ConditionError":
-			return [`${error.product} bump condition ${error.condition}: ${error.message}`];
+			return [
+				`${error.product} bump condition ${error.condition}: ${error.message}`,
+			];
 		default:
 			return [error.message];
 	}
@@ -50,7 +70,10 @@ const describeError = (error: CharlotteError): string[] => {
 
 /** "5 min ago", "3 h ago", "2 days ago". */
 export const ago = (then: Date, now: Date): string => {
-	const minutes = Math.max(0, Math.round((now.getTime() - then.getTime()) / 60_000));
+	const minutes = Math.max(
+		0,
+		Math.round((now.getTime() - then.getTime()) / 60_000),
+	);
 	if (minutes < 1) return "just now";
 	if (minutes < 60) return `${minutes} min ago`;
 	const hours = Math.round(minutes / 60);
@@ -61,10 +84,15 @@ export const ago = (then: Date, now: Date): string => {
 /** A path from the command line, relative to the current folder. */
 const fromCwd = (path: string) => Effect.map(Path.Path, (p) => p.resolve(path));
 
-const appendSummary = Effect.fnUntraced(function* (file: Option.Option<string>, markdown: string) {
+const appendSummary = Effect.fnUntraced(function* (
+	file: Option.Option<string>,
+	markdown: string,
+) {
 	if (Option.isNone(file)) return;
 	const fs = yield* FileSystem.FileSystem;
-	yield* fs.writeFileString(yield* fromCwd(file.value), `${markdown}\n`, { flag: "a" });
+	yield* fs.writeFileString(yield* fromCwd(file.value), `${markdown}\n`, {
+		flag: "a",
+	});
 });
 
 /** Prints a failure, appends it to the summary, and sets a failing exit code. */
@@ -86,7 +114,9 @@ const reported =
 		);
 
 const summaryFlag = Flag.String("summary").pipe(
-	Flag.withDescription("Append a Markdown report to this file, e.g. $GITHUB_STEP_SUMMARY"),
+	Flag.withDescription(
+		"Append a Markdown report to this file, e.g. $GITHUB_STEP_SUMMARY",
+	),
 	Flag.optional,
 );
 const planFlag = Flag.String("plan").pipe(
@@ -119,7 +149,9 @@ const statusCommand = Command.make(
 									branch,
 									color: colorOn(process.stdout),
 								}),
-						...products.flatMap((p) => (p.drift ? [`\nWarning: ${p.drift}`] : [])),
+						...products.flatMap((p) =>
+							p.drift ? [`\nWarning: ${p.drift}`] : [],
+						),
 						...(fetchProblem
 							? [
 									`\nDeploy refs from the local copies; fetching from ${remote} failed: ${fetchProblem}`,
@@ -160,13 +192,15 @@ const checkCommand = Command.make(
 						: `Change files: OK for ${result.touched.join(", ")}.`;
 				const warnings = result.warnings.map((w) => `Warning: ${w}`);
 				const notes = result.notCounted.map(
-					(n) => `Not counted for ${n.product}: ${n.file} (only ${n.keys.join(", ")} changed)`,
+					(n) =>
+						`Not counted for ${n.product}: ${n.file} (only ${n.keys.join(", ")} changed)`,
 				);
 				return Effect.andThen(
 					Console.log([text, ...notes, ...warnings].join("\n")),
-					appendSummary(summary, [`### ${text}`, ...notes, ...warnings].join("\n\n")).pipe(
-						Effect.orDie,
-					),
+					appendSummary(
+						summary,
+						[`### ${text}`, ...notes, ...warnings].join("\n\n"),
+					).pipe(Effect.orDie),
 				);
 			}),
 			reported(summary),
@@ -191,7 +225,10 @@ const addCommand = Command.make(
 			Flag.withDescription("One line for users"),
 			Flag.withDefault(""),
 		),
-		name: Flag.String("name").pipe(Flag.withDescription("File name, without .md"), Flag.optional),
+		name: Flag.String("name").pipe(
+			Flag.withDescription("File name, without .md"),
+			Flag.optional,
+		),
 	},
 	({ entries, note, name }) =>
 		Effect.gen(function* () {
@@ -204,7 +241,11 @@ const addCommand = Command.make(
 					});
 				products.set(id, kind);
 			}
-			const path = yield* add({ products, note, name: Option.getOrUndefined(name) });
+			const path = yield* add({
+				products,
+				note,
+				name: Option.getOrUndefined(name),
+			});
 			yield* Console.log(`Wrote ${path}`);
 		}).pipe(reported(Option.none())),
 ).pipe(Command.withDescription("Write a change file"));
@@ -235,8 +276,14 @@ const versionCommand = Command.make(
 	},
 	({ product, major, dryRun, testPatch, plan: planFile, summary }) =>
 		Effect.gen(function* () {
-			const plan = yield* version({ product, allowMajor: major, dryRun, testPatch });
-			if (Option.isSome(planFile)) yield* writePlan(yield* fromCwd(planFile.value), plan);
+			const plan = yield* version({
+				product,
+				allowMajor: major,
+				dryRun,
+				testPatch,
+			});
+			if (Option.isSome(planFile))
+				yield* writePlan(yield* fromCwd(planFile.value), plan);
 			const heading = `${dryRun ? "Dry run: " : ""}${plan.test ? "Test release, nothing pending: " : ""}${plan.name} ${plan.previousVersion} → ${plan.version} (${plan.bump}), tag ${plan.tag}`;
 			const files = plan.files.map((f) => `- \`${f}\``).join("\n");
 			const generate = plan.generate
@@ -244,7 +291,9 @@ const versionCommand = Command.make(
 					? `\n\nWould run \`${plan.generate.join(" ")}\` and add the files it changes.`
 					: `\n\nRan \`${plan.generate.join(" ")}\`; the files it changed are listed.`
 				: "";
-			yield* Console.log(`${heading}\n\n${plan.notes}\n\nFiles:\n${files}${generate}`);
+			yield* Console.log(
+				`${heading}\n\n${plan.notes}\n\nFiles:\n${files}${generate}`,
+			);
 			yield* appendSummary(
 				summary,
 				`### ${heading}\n\n${plan.notes}\n\n<details><summary>Files</summary>\n\n${files}${generate}\n</details>`,
@@ -260,9 +309,15 @@ const commitCommand = Command.make("commit", { plan: planFlag }, ({ plan }) =>
 	Effect.gen(function* () {
 		const loaded = yield* readPlan(yield* fromCwd(plan));
 		yield* commit({ plan: loaded });
-		yield* Console.log(`Committed "${loaded.message}" and tagged ${loaded.tag}`);
+		yield* Console.log(
+			`Committed "${loaded.message}" and tagged ${loaded.tag}`,
+		);
 	}).pipe(reported(Option.none())),
-).pipe(Command.withDescription("Commit the release’s files and tag the commit (no push)"));
+).pipe(
+	Command.withDescription(
+		"Commit the release’s files and tag the commit (no push)",
+	),
+);
 
 const pushCommand = Command.make(
 	"push",
@@ -279,11 +334,14 @@ const pushCommand = Command.make(
 		}).pipe(reported(Option.none())),
 ).pipe(Command.withDescription("Push the release commit and its tag together"));
 
-const notesCommand = Command.make("notes", { tag: Argument.String("tag") }, ({ tag }) =>
-	notes(tag).pipe(
-		Effect.flatMap((found) => Console.log(found.notes)),
-		reported(Option.none()),
-	),
+const notesCommand = Command.make(
+	"notes",
+	{ tag: Argument.String("tag") },
+	({ tag }) =>
+		notes(tag).pipe(
+			Effect.flatMap((found) => Console.log(found.notes)),
+			reported(Option.none()),
+		),
 ).pipe(Command.withDescription("Print a release’s notes from its changelog"));
 
 const releaseCommand = Command.make(
@@ -301,7 +359,11 @@ const releaseCommand = Command.make(
 		Effect.gen(function* () {
 			const config = yield* loadConfig();
 			const command = config.release?.command;
-			if (dryRun && command !== undefined && config.release?.dryRun !== "command") {
+			if (
+				dryRun &&
+				command !== undefined &&
+				config.release?.dryRun !== "command"
+			) {
 				yield* notes(tag);
 				return yield* Console.log(
 					`Dry run: would run ${command.join(" ")}; with "dryRun": "command" in the config's release, it runs with CHARLOTTE_DRY_RUN=1`,
@@ -315,10 +377,14 @@ const releaseCommand = Command.make(
 					`No release command configured; nothing ${dryRun ? "would be published" : "published"}`,
 				);
 			else if (dryRun)
-				yield* Console.log("Dry run: the release command checked it; nothing published");
+				yield* Console.log(
+					"Dry run: the release command checked it; nothing published",
+				);
 		}).pipe(reported(Option.none())),
 ).pipe(
-	Command.withDescription("Publish a release with its notes, by the config's release command"),
+	Command.withDescription(
+		"Publish a release with its notes, by the config's release command",
+	),
 );
 
 const describeDeploy = (o: DeployOutcome): string => {
@@ -360,10 +426,14 @@ const deployCommand = Command.make(
 	{
 		product: Argument.String("product"),
 		environment: Argument.String("environment").pipe(
-			Argument.withDescription("An environment the config declares (dev, staging, production…)"),
+			Argument.withDescription(
+				"An environment the config declares (dev, staging, production…)",
+			),
 		),
 		passThrough: Argument.String("args").pipe(
-			Argument.withDescription("After --: added to the deploy command, e.g. -- --no-screenshots"),
+			Argument.withDescription(
+				"After --: added to the deploy command, e.g. -- --no-screenshots",
+			),
 			Argument.variadic({ min: 0 }),
 		),
 		target: Flag.String("target").pipe(
@@ -371,11 +441,15 @@ const deployCommand = Command.make(
 			Flag.optional,
 		),
 		rollback: Flag.Boolean("rollback").pipe(
-			Flag.withDescription("Deploy a release older than the newest, where rollback allows it"),
+			Flag.withDescription(
+				"Deploy a release older than the newest, where rollback allows it",
+			),
 			Flag.withDefault(false),
 		),
 		dryRun: Flag.Boolean("dry-run").pipe(
-			Flag.withDescription("Check and show what would run; run and record nothing"),
+			Flag.withDescription(
+				"Check and show what would run; run and record nothing",
+			),
 			Flag.withDefault(false),
 		),
 		recordOnly: Flag.Boolean("record-only").pipe(
@@ -421,7 +495,8 @@ const deployCommand = Command.make(
 			let planned = false;
 			const onEvent = (event: DeployEvent) =>
 				Effect.suspend(() => {
-					if (event._tag !== "Planned") return Console.log(renderEvent(event, color));
+					if (event._tag !== "Planned")
+						return Console.log(renderEvent(event, color));
 					planned = true;
 					return Console.log(renderPlan(event.plan, color));
 				});
@@ -436,7 +511,11 @@ const deployCommand = Command.make(
 										details: planned ? [] : error.reasons,
 										color: colorOn(process.stderr),
 									}
-								: { why: "failed", details: [error.message], color: colorOn(process.stderr) },
+								: {
+										why: "failed",
+										details: [error.message],
+										color: colorOn(process.stderr),
+									},
 						),
 					);
 					const lines = describeError(error);
@@ -459,7 +538,9 @@ const deployCommand = Command.make(
 				remote,
 				branch,
 				noFetch,
-				recordOut: Option.isSome(recordOut) ? yield* fromCwd(recordOut.value) : undefined,
+				recordOut: Option.isSome(recordOut)
+					? yield* fromCwd(recordOut.value)
+					: undefined,
 				// The CI says who ran it and where: the actions set these from GitHub's context.
 				context: {
 					inCi: env.CI === "true",
@@ -467,18 +548,24 @@ const deployCommand = Command.make(
 					runUrl: env.CHARLOTTE_RUN_URL || undefined,
 				},
 				onEvent,
-			}).pipe(Effect.catchTags({ DeployRefused: stopped, DeployFailed: stopped }));
+			}).pipe(
+				Effect.catchTags({ DeployRefused: stopped, DeployFailed: stopped }),
+			);
 			if (outcome === undefined) return;
 			const links = yield* Effect.gen(function* () {
 				const f = yield* Forge;
 				if (outcome.dryRun) return {};
 				return {
 					commit: yield* f.commitUrl(outcome.commit),
-					record: outcome.recordCommit ? yield* f.commitUrl(outcome.recordCommit) : undefined,
+					record: outcome.recordCommit
+						? yield* f.commitUrl(outcome.recordCommit)
+						: undefined,
 				};
 			}).pipe(Effect.provide(forge));
 			yield* Console.log(renderOutcome({ outcome, links, color }));
-			yield* appendSummary(summary, `### ${describeDeploy(outcome)}`).pipe(Effect.orDie);
+			yield* appendSummary(summary, `### ${describeDeploy(outcome)}`).pipe(
+				Effect.orDie,
+			);
 		}).pipe(reported(summary)),
 ).pipe(
 	Command.withDescription(

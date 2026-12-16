@@ -44,7 +44,11 @@ const production: DeployPlan = {
 	checks: [
 		{ name: "from", ok: true, detail: "CI only; running in CI" },
 		{ name: "release tag", ok: true, detail: "site-v2.0.0 on this commit" },
-		{ name: "db", ok: false, detail: "needs db at 1.1.0 or newer in production; 1.0.0 is live" },
+		{
+			name: "db",
+			ok: false,
+			detail: "needs db at 1.1.0 or newer in production; 1.0.0 is live",
+		},
 	],
 };
 
@@ -72,7 +76,9 @@ describe("renderPlan", () => {
 	});
 
 	it("a dry run says what it would run and move", () => {
-		expect(renderPlan({ ...staging, dryRun: true, previous: null }, false)).toBe(
+		expect(
+			renderPlan({ ...staging, dryRun: true, previous: null }, false),
+		).toBe(
 			[
 				"🚀 charlotte deploy (dry run)  Demo viewer (viewer) → staging, target site",
 				"  📌 commit      aaaaaaaaaaaa on feature",
@@ -84,11 +90,17 @@ describe("renderPlan", () => {
 	});
 
 	it("a dry run says where it would record, and nothing it would do once refused", () => {
-		const passing = { ...production, dryRun: true, checks: production.checks.slice(0, 2) };
+		const passing = {
+			...production,
+			dryRun: true,
+			checks: production.checks.slice(0, 2),
+		};
 		expect(renderPlan(passing, false)).toContain(
 			"would record  .charlotte/deploys/site.json on main",
 		);
-		expect(renderPlan({ ...production, dryRun: true }, false)).not.toContain("would");
+		expect(renderPlan({ ...production, dryRun: true }, false)).not.toContain(
+			"would",
+		);
 	});
 
 	it("colours only when asked", () => {
@@ -100,15 +112,26 @@ describe("renderPlan", () => {
 
 describe("renderEvent", () => {
 	it("marks where the command starts, with the command, and where it ends, with how long it took", () => {
-		expect(renderEvent({ _tag: "Started", command: ["yarn", "deploy:staging"] }, false)).toBe(
-			"\n━━ ▶️ yarn deploy:staging",
-		);
-		expect(renderEvent({ _tag: "Finished", command: ["yarn"], durationMs: 83_000 }, false)).toBe(
-			"━━ ⏹️ done in 1 min 23 s\n",
-		);
 		expect(
 			renderEvent(
-				{ _tag: "Finished", command: ["yarn"], durationMs: 12_000, failure: "yarn exited 1" },
+				{ _tag: "Started", command: ["yarn", "deploy:staging"] },
+				false,
+			),
+		).toBe("\n━━ ▶️ yarn deploy:staging");
+		expect(
+			renderEvent(
+				{ _tag: "Finished", command: ["yarn"], durationMs: 83_000 },
+				false,
+			),
+		).toBe("━━ ⏹️ done in 1 min 23 s\n");
+		expect(
+			renderEvent(
+				{
+					_tag: "Finished",
+					command: ["yarn"],
+					durationMs: 12_000,
+					failure: "yarn exited 1",
+				},
 				false,
 			),
 		).toBe("━━ ⏹️ failed after 12 s\n");
@@ -117,9 +140,17 @@ describe("renderEvent", () => {
 
 describe("renderOutcome", () => {
 	it("staging: the ref moved from → to, with the commit’s link", () => {
-		const outcome: DeployOutcome = { ...staging, recorded: "pushed", durationMs: 5000 };
+		const outcome: DeployOutcome = {
+			...staging,
+			recorded: "pushed",
+			durationMs: 5000,
+		};
 		expect(
-			renderOutcome({ outcome, links: { commit: `https://forge/commit/${A}` }, color: false }),
+			renderOutcome({
+				outcome,
+				links: { commit: `https://forge/commit/${A}` },
+				color: false,
+			}),
 		).toBe(
 			[
 				"✅ charlotte deployed  Demo viewer (viewer) → staging",
@@ -130,14 +161,22 @@ describe("renderOutcome", () => {
 	});
 
 	it("staging: says when the ref was already there", () => {
-		const outcome: DeployOutcome = { ...staging, previous: A, recorded: "pushed" };
+		const outcome: DeployOutcome = {
+			...staging,
+			previous: A,
+			recorded: "pushed",
+		};
 		expect(renderOutcome({ outcome, links: {}, color: false })).toContain(
 			"  🏷️ refs/deploys/staging/viewer  already at aaaaaaaaaaaa",
 		);
 	});
 
 	it("staging in CI: the ref written for the next job", () => {
-		const outcome: DeployOutcome = { ...staging, recorded: "written", recordOut: "/tmp/ref.json" };
+		const outcome: DeployOutcome = {
+			...staging,
+			recorded: "written",
+			recordOut: "/tmp/ref.json",
+		};
 		expect(renderOutcome({ outcome, links: {}, color: false })).toContain(
 			"refs/deploys/staging/viewer → aaaaaaaaaaaa written to /tmp/ref.json, for the next job to push",
 		);
@@ -201,9 +240,13 @@ describe("renderOutcome", () => {
 	});
 
 	it("a dry run ran and recorded nothing", () => {
-		expect(renderOutcome({ outcome: { ...staging, dryRun: true }, links: {}, color: false })).toBe(
-			"⏭️ dry run: nothing was run or recorded",
-		);
+		expect(
+			renderOutcome({
+				outcome: { ...staging, dryRun: true },
+				links: {},
+				color: false,
+			}),
+		).toBe("⏭️ dry run: nothing was run or recorded");
 	});
 });
 
@@ -212,7 +255,13 @@ describe("renderStopped", () => {
 		expect(renderStopped({ why: "refused", details: [], color: false })).toBe(
 			"🚫 charlotte refused: nothing was run or recorded",
 		);
-		expect(renderStopped({ why: "failed", details: ["yarn deploy exited 1"], color: false })).toBe(
+		expect(
+			renderStopped({
+				why: "failed",
+				details: ["yarn deploy exited 1"],
+				color: false,
+			}),
+		).toBe(
 			"💥 charlotte deploy failed: nothing was recorded\n  yarn deploy exited 1",
 		);
 	});
@@ -220,9 +269,9 @@ describe("renderStopped", () => {
 
 describe("commandText", () => {
 	it("quotes what a shell would split or expand", () => {
-		expect(commandText(["node", "-e", "console.log('hi')", "a.js", "--x=1"])).toBe(
-			`node -e 'console.log('\\''hi'\\'')' a.js --x=1`,
-		);
+		expect(
+			commandText(["node", "-e", "console.log('hi')", "a.js", "--x=1"]),
+		).toBe(`node -e 'console.log('\\''hi'\\'')' a.js --x=1`);
 	});
 });
 

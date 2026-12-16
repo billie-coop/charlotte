@@ -10,7 +10,11 @@ const CODES: Record<Style, string> = {
 	cyan: "36",
 };
 
-export const paint = (text: string, style: Style | undefined, color: boolean): string =>
+export const paint = (
+	text: string,
+	style: Style | undefined,
+	color: boolean,
+): string =>
 	color && style && text ? `\u001b[${CODES[style]}m${text}\u001b[0m` : text;
 
 /** Colour only on a terminal, and never when NO_COLOR is set. */

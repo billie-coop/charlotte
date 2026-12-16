@@ -21,8 +21,11 @@ export const commandDeployerLayer: Layer.Layer<
 		return Deployer.of({
 			run: ({ product, command, env }) =>
 				Effect.gen(function* () {
-					const fail = (message: string) => new DeployFailed({ product, message });
-					const cwd = yield* repo.root.pipe(Effect.mapError((e) => fail(e.message)));
+					const fail = (message: string) =>
+						new DeployFailed({ product, message });
+					const cwd = yield* repo.root.pipe(
+						Effect.mapError((e) => fail(e.message)),
+					);
 					const [program = "", ...args] = command;
 					const exitCode = yield* Effect.scoped(
 						Effect.gen(function* () {
@@ -38,9 +41,15 @@ export const commandDeployerLayer: Layer.Layer<
 							);
 							return yield* handle.exitCode;
 						}),
-					).pipe(Effect.mapError((e) => fail(`could not run ${program}: ${e.message}`)));
+					).pipe(
+						Effect.mapError((e) =>
+							fail(`could not run ${program}: ${e.message}`),
+						),
+					);
 					if (Number(exitCode) !== 0)
-						return yield* fail(`${command.join(" ")} exited ${Number(exitCode)}`);
+						return yield* fail(
+							`${command.join(" ")} exited ${Number(exitCode)}`,
+						);
 				}),
 		});
 	}),

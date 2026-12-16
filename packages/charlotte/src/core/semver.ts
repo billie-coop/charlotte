@@ -81,7 +81,8 @@ export const nextVersion = (options: {
 	const { current, stage } = options;
 	const target = bumpVersion(current, options.bump);
 	if (stage === undefined) return target;
-	const sameBase = isPrerelease(current) && compareVersions(target, baseOf(current)) === 0;
+	const sameBase =
+		isPrerelease(current) && compareVersions(target, baseOf(current)) === 0;
 	const [label, n, ...rest] = current.prerelease;
 	if (sameBase && label === stage && typeof n === "number" && rest.length === 0)
 		return { ...target, prerelease: [stage, n + 1] };
@@ -103,14 +104,20 @@ export const compareVersions = (a: Version, b: Version): number => {
 	if (!isPrerelease(a) || !isPrerelease(b))
 		return Number(isPrerelease(b)) - Number(isPrerelease(a));
 	for (let i = 0; i < Math.min(a.prerelease.length, b.prerelease.length); i++) {
-		const order = compareIdentifiers(a.prerelease[i] ?? 0, b.prerelease[i] ?? 0);
+		const order = compareIdentifiers(
+			a.prerelease[i] ?? 0,
+			b.prerelease[i] ?? 0,
+		);
 		if (order !== 0) return order;
 	}
 	return a.prerelease.length - b.prerelease.length;
 };
 
 /** The larger of two bumps; `undefined` counts as no bump. */
-export const maxBump = (a: Bump | undefined, b: Bump | undefined): Bump | undefined => {
+export const maxBump = (
+	a: Bump | undefined,
+	b: Bump | undefined,
+): Bump | undefined => {
 	if (!a) return b;
 	if (!b) return a;
 	return BUMPS.indexOf(a) >= BUMPS.indexOf(b) ? a : b;

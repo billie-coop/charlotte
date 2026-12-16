@@ -14,7 +14,9 @@ import { Repo } from "../ports/Repo";
 import { ReleasePlan } from "./version";
 import { loadConfig, readFile, readFileIfExists, writeFile } from "./workspace";
 
-const decodePlan = Schema.decodeUnknownEffect(Schema.fromJsonString(ReleasePlan));
+const decodePlan = Schema.decodeUnknownEffect(
+	Schema.fromJsonString(ReleasePlan),
+);
 
 export const readPlan = Effect.fnUntraced(function* (path: string) {
 	const text = yield* readFile(path);
@@ -39,7 +41,9 @@ export const commit = Effect.fn("Charlotte.commit")(function* (options: {
 	});
 	if (stray.length > 0) return yield* new ReleaseRefused({ reasons: stray });
 	if (yield* repo.tagExists(plan.tag))
-		return yield* new ReleaseRefused({ reasons: [`tag ${plan.tag} already exists`] });
+		return yield* new ReleaseRefused({
+			reasons: [`tag ${plan.tag} already exists`],
+		});
 	yield* repo.commit({ paths: plan.files, message: plan.message });
 	yield* repo.tag({ name: plan.tag, message: `${plan.name} ${plan.version}` });
 });
@@ -68,11 +72,16 @@ export const productForTag = Effect.fnUntraced(function* (tag: string) {
 	const matches = Object.entries(config.products)
 		.map(([id, product]) => ({ id, product, prefix: tagPrefixOf(id, product) }))
 		.filter(
-			(m) => tag.startsWith(m.prefix) && parseVersion(tag.slice(m.prefix.length)) !== undefined,
+			(m) =>
+				tag.startsWith(m.prefix) &&
+				parseVersion(tag.slice(m.prefix.length)) !== undefined,
 		)
 		.sort((a, b) => b.prefix.length - a.prefix.length);
 	const match = matches[0];
-	if (!match) return yield* new ConfigError({ message: `no product's tags look like ${tag}` });
+	if (!match)
+		return yield* new ConfigError({
+			message: `no product's tags look like ${tag}`,
+		});
 	return { ...match, version: tag.slice(match.prefix.length) };
 });
 

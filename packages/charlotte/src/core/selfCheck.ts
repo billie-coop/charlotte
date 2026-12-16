@@ -26,25 +26,34 @@ export const selfCheck = (options: {
 	for (const { file, before, after, expected } of options.files) {
 		if (!isDerived(file)) {
 			const now = formatFor(file).read(after);
-			if (now !== expected) problems.push(`${file.file} says ${now}, not ${expected}`);
+			if (now !== expected)
+				problems.push(`${file.file} says ${now}, not ${expected}`);
 			continue;
 		}
 		const key = file.key ?? "version";
 		const now = readJsonKey(after, key);
 		// A number in the file drops a template's leading zeros: 000200105 is 200105.
-		const same = typeof now === "number" ? now === Number(expected) : String(now) === expected;
-		if (!same) problems.push(`${fieldOf(file)} is ${String(now)}, not ${expected}`);
+		const same =
+			typeof now === "number"
+				? now === Number(expected)
+				: String(now) === expected;
+		if (!same)
+			problems.push(`${fieldOf(file)} is ${String(now)}, not ${expected}`);
 		if (file.increasing) {
 			const previous = readJsonKey(before, key);
 			const value = Number(now);
-			if (!Number.isSafeInteger(value)) problems.push(`${fieldOf(file)} is not a whole number`);
+			if (!Number.isSafeInteger(value))
+				problems.push(`${fieldOf(file)} is not a whole number`);
 			else if (previous !== undefined && value <= Number(previous))
-				problems.push(`${fieldOf(file)} went from ${String(previous)} to ${value}; it must go up`);
+				problems.push(
+					`${fieldOf(file)} went from ${String(previous)} to ${value}; it must go up`,
+				);
 		}
 	}
 	const planned = new Set(options.plannedFiles);
 	for (const changed of options.changedFiles) {
-		if (!planned.has(changed)) problems.push(`${changed} changed but is not part of the release`);
+		if (!planned.has(changed))
+			problems.push(`${changed} changed but is not part of the release`);
 	}
 	return problems;
 };

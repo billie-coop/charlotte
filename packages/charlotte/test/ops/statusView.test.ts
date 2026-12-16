@@ -2,7 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 import type { ProductStatus } from "../../src/ops/inspect";
 import { renderStatus } from "../../src/ops/statusView";
 
-const product = (overrides: Partial<ProductStatus> & Pick<ProductStatus, "id">): ProductStatus => ({
+const product = (
+	overrides: Partial<ProductStatus> & Pick<ProductStatus, "id">,
+): ProductStatus => ({
 	name: overrides.id,
 	labels: [],
 	current: "1.0.0",
@@ -45,13 +47,18 @@ const products: ProductStatus[] = [
 		id: "lab",
 		group: "Lab",
 		labels: ["brewing"],
-		refs: [{ environment: "dev", target: "site", status: { _tag: "NoDeploy" } }],
+		refs: [
+			{ environment: "dev", target: "site", status: { _tag: "NoDeploy" } },
+		],
 	}),
 	product({
 		id: "site",
 		group: "Demo",
 		labels: ["launched"],
-		next: { _tag: "Refused", reason: "site releases at least a minor (minimumBump)" },
+		next: {
+			_tag: "Refused",
+			reason: "site releases at least a minor (minimumBump)",
+		},
 		refs: [
 			{
 				environment: "staging",
@@ -88,8 +95,13 @@ describe("renderStatus", () => {
 	});
 
 	it("lists products flush, with no heading, when the config has no groups", () => {
-		const ungrouped = [product({ id: "app", pending: 1 }), product({ id: "site" })];
-		expect(renderStatus({ products: ungrouped, branch: "main", color: false })).toBe(
+		const ungrouped = [
+			product({ id: "app", pending: 1 }),
+			product({ id: "site" }),
+		];
+		expect(
+			renderStatus({ products: ungrouped, branch: "main", color: false }),
+		).toBe(
 			[
 				"app     1.0.0  ⏭️ nothing to release  1 pending",
 				"site    1.0.0  ⏭️ nothing to release",
@@ -102,6 +114,8 @@ describe("renderStatus", () => {
 		const coloured = renderStatus({ products, branch: "main", color: true });
 		expect(plain).not.toContain("\u001b[");
 		expect(coloured).toContain("\u001b[32m⬆️ 1.4.1 patch");
-		expect(coloured.replaceAll(new RegExp(`${ESC}\\[\\d+m`, "g"), "")).toBe(plain);
+		expect(coloured.replaceAll(new RegExp(`${ESC}\\[\\d+m`, "g"), "")).toBe(
+			plain,
+		);
 	});
 });

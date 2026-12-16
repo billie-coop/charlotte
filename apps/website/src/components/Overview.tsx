@@ -71,7 +71,8 @@ const ROWS: ReadonlyArray<Row> = [
 			<>
 				Releases dependents too
 				<span className="row-hint">
-					Package A uses package B from the same repo: releasing B bumps A and releases it.
+					Package A uses package B from the same repo: releasing B bumps A and
+					releases it.
 				</span>
 			</>
 		),
@@ -116,7 +117,13 @@ const ROWS: ReadonlyArray<Row> = [
 ];
 
 /** Colours a leading Yes/No/Plugins and leaves the rest plain. */
-function Cell({ support, text }: { support: Support | undefined; text: string }) {
+function Cell({
+	support,
+	text,
+}: {
+	support: Support | undefined;
+	text: string;
+}) {
 	if (!support) return <>{text}</>;
 	const [head, ...rest] = text.split(/(?=[:,] )/);
 	return (
@@ -131,7 +138,9 @@ function Compare() {
 	return (
 		<section className="overview-section" id="compare">
 			<h2>Next to the usual tools</h2>
-			<p className="scroll-hint">Scroll the table sideways for the other tools.</p>
+			<p className="scroll-hint">
+				Scroll the table sideways for the other tools.
+			</p>
 			<div className="table-wrap">
 				<table className="compare">
 					<thead>
@@ -161,7 +170,9 @@ function Compare() {
 					</tbody>
 				</table>
 			</div>
-			<p className="table-key">Checked against each tool's own docs on 10 December 2026.</p>
+			<p className="table-key">
+				Checked against each tool's own docs on 10 December 2026.
+			</p>
 		</section>
 	);
 }
@@ -180,25 +191,27 @@ export function Overview({ section }: { section: string | undefined }) {
 				<div>
 					<h1>charlotte</h1>
 					<p className="hero-lead">
-						Releases and deploys for every product in a monorepo, each on its own version line.
+						Releases and deploys for every product in a monorepo, each on its
+						own version line.
 					</p>
 					<ul className="hero-steps">
 						<li>
-							<span aria-hidden="true">📝</span>Pull requests carry short change files.
+							<span aria-hidden="true">📝</span>Pull requests carry short change
+							files.
 						</li>
 						<li>
-							<span aria-hidden="true">🏷️</span>A release bumps the version, writes the changelog
-							and tags it.
+							<span aria-hidden="true">🏷️</span>A release bumps the version,
+							writes the changelog and tags it.
 						</li>
 						<li>
-							<span aria-hidden="true">🚀</span>A deploy runs the product's own command and keeps
-							track of what's live.
+							<span aria-hidden="true">🚀</span>A deploy runs the product's own
+							command and keeps track of what's live.
 						</li>
 					</ul>
 					<p className="status-note">
-						charlotte is young, but it already cuts the releases and runs the deploys for the
-						co-op's open-source repos and its monorepo: a handful of apps and a few dozen deploy
-						targets.
+						charlotte is young, but it already cuts the releases and runs the
+						deploys for the co-op's open-source repos and its monorepo: a
+						handful of apps and a few dozen deploy targets.
 					</p>
 					<div className="hero-actions">
 						<a className="button-primary" href="#introduction">
@@ -211,14 +224,19 @@ export function Overview({ section }: { section: string | undefined }) {
 				</div>
 				<pre className="terminal wrap" title="Example output">
 					<code>
-						<span className="out-prompt">$ npx charlotte version shop-mobile --dry-run</span>
+						<span className="out-prompt">
+							$ npx charlotte version shop-mobile --dry-run
+						</span>
 						{"\nDry run: Shop mobile app 1.4.2 → "}
 						<span className="out-add">1.4.3</span>
 						{" (patch), tag "}
 						<span className="out-change">shop-mobile-v1.4.3</span>
-						{"\n\n- A double tap on Add to cart now adds one item instead of two.\n\n"}
+						{
+							"\n\n- A double tap on Add to cart now adds one item instead of two.\n\n"
+						}
 						<span className="out-prompt">
-							$ npx charlotte deploy shop-mobile production --target stores --dry-run
+							$ npx charlotte deploy shop-mobile production --target stores
+							--dry-run
 						</span>
 						{
 							"\n🚀 charlotte deploy (dry run)  Shop mobile app (shop-mobile) → production, target stores\n  📌 commit       5114f85c0a3e on main\n  "
@@ -229,7 +247,9 @@ export function Overview({ section }: { section: string | undefined }) {
 						{
 							"  production deploys only from a release tag (shop-mobile-v<version>); this commit has none\n"
 						}
-						<span className="out-refuse">🚫 charlotte refused: nothing was run or recorded</span>
+						<span className="out-refuse">
+							🚫 charlotte refused: nothing was run or recorded
+						</span>
 					</code>
 				</pre>
 			</section>
@@ -240,29 +260,33 @@ export function Overview({ section }: { section: string | undefined }) {
 					<li>
 						<h3>Change file</h3>
 						<p>
-							Products, <code>patch</code>/<code>minor</code>/<code>major</code>/<code>none</code>,
-							and the note users read. The pull-request check fails without one.
+							Products, <code>patch</code>/<code>minor</code>/<code>major</code>
+							/<code>none</code>, and the note users read. The pull-request
+							check fails without one.
 						</p>
 					</li>
 					<li>
 						<h3>Cut</h3>
 						<p>
-							Bumps every version file (<code>package.json</code>, <code>build.zig.zon</code>,{" "}
-							<code>CMakeLists.txt</code>, <code>app.json</code>), writes the changelog, tags.
+							Bumps every version file (<code>package.json</code>,{" "}
+							<code>build.zig.zon</code>, <code>CMakeLists.txt</code>,{" "}
+							<code>app.json</code>), writes the changelog, tags.
 						</p>
 					</li>
 					<li>
 						<h3>Deploy</h3>
 						<p>
-							Runs the product's own command in an environment the config defines: staging any
-							commit, production only the newest tag, or whatever rules yours spells out.
+							Runs the product's own command in an environment the config
+							defines: staging any commit, production only the newest tag, or
+							whatever rules yours spells out.
 						</p>
 					</li>
 					<li>
 						<h3>Record</h3>
 						<p>
-							What's live, in <code>.charlotte/deploys/&lt;product&gt;.json</code>, or a git ref per
-							environment and target, as each environment says.
+							What's live, in{" "}
+							<code>.charlotte/deploys/&lt;product&gt;.json</code>, or a git ref
+							per environment and target, as each environment says.
 						</p>
 					</li>
 				</ol>
@@ -277,13 +301,16 @@ export function Overview({ section }: { section: string | undefined }) {
 								<span className="out-change">shop-mobile</span>
 								{": patch\n"}
 								<span className="out-dim">---</span>
-								{"\nA double tap on Add to cart now adds one item instead of two."}
+								{
+									"\nA double tap on Add to cart now adds one item instead of two."
+								}
 							</code>
 						</pre>
 					</figure>
 					<figure>
 						<figcaption>
-							A product in <code>.charlotte/config.json</code> (commands and adapters trimmed)
+							A product in <code>.charlotte/config.json</code> (commands and
+							adapters trimmed)
 						</figcaption>
 						<pre className="code">
 							<code>
@@ -319,47 +346,55 @@ export function Overview({ section }: { section: string | undefined }) {
 
 			<section className="overview-section" id="building-blocks">
 				<h2>Three building blocks</h2>
-				<p className="section-lead">General pieces in place of rules for one kind of app.</p>
+				<p className="section-lead">
+					General pieces in place of rules for one kind of app.
+				</p>
 				<div className="blocks">
 					<article className="block">
 						<h3>Bump conditions</h3>
 						<p>
-							A script says "this release must be at least a minor": by its exit code, or because
-							the value it prints changed since the last release. Change files still set the size;
-							charlotte refuses if they ask for less.
+							A script says "this release must be at least a minor": by its exit
+							code, or because the value it prints changed since the last
+							release. Change files still set the size; charlotte refuses if
+							they ask for less.
 						</p>
 					</article>
 					<article className="block">
 						<h3>Derived version fields</h3>
 						<p>
 							A version file can hold a value made from the version, such as{" "}
-							<code>runtimeVersion</code> = <code>{"{major}.{minor}.0"}</code> or a store build
-							number.
+							<code>runtimeVersion</code> = <code>{"{major}.{minor}.0"}</code>{" "}
+							or a store build number.
 						</p>
 					</article>
 					<article className="block">
 						<h3>Deploy dependencies with ranges</h3>
 						<p>
-							A target needs another live at a matching version, between products or targets of one
-							product.
+							A target needs another live at a matching version, between
+							products or targets of one product.
 						</p>
 					</article>
 				</div>
 				<div className="recipe">
 					<h3>Example: over-the-air updates for an Expo app</h3>
 					<ul>
-						<li>A minor condition: the native fingerprint changed since the last release.</li>
 						<li>
-							<code>runtimeVersion</code> = <code>{"{major}.{minor}.0"}</code>, so a patch reaches
-							the same builds.
+							A minor condition: the native fingerprint changed since the last
+							release.
 						</li>
 						<li>
-							The <code>ota</code> target needs the <code>stores</code> target live at the same
-							major.minor.
+							<code>runtimeVersion</code> = <code>{"{major}.{minor}.0"}</code>,
+							so a patch reaches the same builds.
+						</li>
+						<li>
+							The <code>ota</code> target needs the <code>stores</code> target
+							live at the same major.minor.
 						</li>
 					</ul>
 					<p>
-						<a href="#recipe-expo-over-the-air-updates">The recipe, with its config</a>
+						<a href="#recipe-expo-over-the-air-updates">
+							The recipe, with its config
+						</a>
 					</p>
 				</div>
 			</section>
@@ -369,8 +404,8 @@ export function Overview({ section }: { section: string | undefined }) {
 			<section className="overview-section" id="where-it-stops">
 				<h2>Where it stops</h2>
 				<p>
-					charlotte doesn't check its records against live services. If you deploy outside
-					charlotte, its record falls out of date.
+					charlotte doesn't check its records against live services. If you
+					deploy outside charlotte, its record falls out of date.
 				</p>
 			</section>
 		</>

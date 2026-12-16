@@ -6,7 +6,11 @@
 import { createServer, type ServerResponse } from "node:http";
 import { Effect, Fiber, FileSystem, Path, Queue, Stream } from "effect";
 import { dashSnapshot } from "../ops/dash";
-import { renderDashBody, renderDashError, renderDashPage } from "../ops/dashView";
+import {
+	renderDashBody,
+	renderDashError,
+	renderDashPage,
+} from "../ops/dashView";
 import { loadConfig } from "../ops/workspace";
 import { Repo } from "../ports/Repo";
 import { run } from "./run";
@@ -19,7 +23,8 @@ const SETTLE_MS = 150;
 /** A comment line now and then, so proxies keep the event stream open. */
 const KEEPALIVE_MS = 25_000;
 
-const sseUpdate = (body: string) => `event: update\ndata: ${JSON.stringify(body)}\n\n`;
+const sseUpdate = (body: string) =>
+	`event: update\ndata: ${JSON.stringify(body)}\n\n`;
 
 export const serveDash = Effect.fn("Charlotte.serveDash")(function* (options: {
 	readonly port: number;
@@ -106,7 +111,9 @@ export const serveDash = Effect.fn("Charlotte.serveDash")(function* (options: {
 
 	const watchFolder = (dir: string, names: ReadonlySet<string> | undefined) =>
 		fs.watch(dir, { recursive: names === undefined }).pipe(
-			Stream.filter((e) => names === undefined || names.has(path.basename(e.path))),
+			Stream.filter(
+				(e) => names === undefined || names.has(path.basename(e.path)),
+			),
 			Stream.runForEach(() => Queue.offer(changed, undefined)),
 			// A folder that isn't there (no deploys yet) or goes away just isn't watched.
 			Effect.ignore,
@@ -124,7 +131,9 @@ export const serveDash = Effect.fn("Charlotte.serveDash")(function* (options: {
 					watching.has(dir) &&
 					(names === undefined
 						? had === undefined
-						: had !== undefined && names.size === had.size && [...names].every((n) => had.has(n)))
+						: had !== undefined &&
+							names.size === had.size &&
+							[...names].every((n) => had.has(n)))
 				);
 			});
 		if (same) return;

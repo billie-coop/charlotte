@@ -19,13 +19,22 @@ import {
 import { versionDrift } from "../core/drift";
 import { matchesAny } from "../core/glob";
 import { sameIgnoringKeys } from "../core/ignore";
-import { type ConditionOutcome, checkBranch, decideRelease } from "../core/policy";
+import {
+	type ConditionOutcome,
+	checkBranch,
+	decideRelease,
+} from "../core/policy";
 import type { Bump } from "../core/semver";
 import { CheckFailed, ConfigError } from "../errors";
 import { Repo } from "../ports/Repo";
 import { evaluateConditions } from "./conditions";
 import { readCurrentVersion } from "./version";
-import { loadConfig, readChanges, readFileIfExists, writeFile } from "./workspace";
+import {
+	loadConfig,
+	readChanges,
+	readFileIfExists,
+	writeFile,
+} from "./workspace";
 
 /** What would release next. */
 export type NextRelease =
@@ -109,9 +118,13 @@ export const refsByTarget = Effect.fnUntraced(function* (options: {
 	readonly branch: string;
 }) {
 	const out: TargetRef[] = [];
-	for (const [environment, env] of Object.entries(options.config.environments ?? {})) {
+	for (const [environment, env] of Object.entries(
+		options.config.environments ?? {},
+	)) {
 		if (env.record !== "ref") continue;
-		for (const [target, deployTarget] of Object.entries(options.product.deploy ?? {})) {
+		for (const [target, deployTarget] of Object.entries(
+			options.product.deploy ?? {},
+		)) {
 			if (!stepOf(deployTarget, environment)) continue;
 			out.push({
 				environment,
@@ -143,7 +156,9 @@ export const status = Effect.fn("Charlotte.status")(function* (options: {
 	const fetched = options.fetch
 		? yield* repo.fetchDeployRefs(options).pipe(
 				Effect.map((main) => ({ main, problem: undefined })),
-				Effect.catch((e) => Effect.succeed({ main: local, problem: e.message })),
+				Effect.catch((e) =>
+					Effect.succeed({ main: local, problem: e.message }),
+				),
 			)
 		: { main: local, problem: undefined };
 	const lastFetched = yield* repo.lastFetched;
@@ -153,7 +168,8 @@ export const status = Effect.fn("Charlotte.status")(function* (options: {
 	);
 	const out: ProductStatus[] = [];
 	for (const [id, product] of Object.entries(config.products)) {
-		if (options.label !== undefined && !product.labels?.includes(options.label)) continue;
+		if (options.label !== undefined && !product.labels?.includes(options.label))
+			continue;
 		const current = yield* readCurrentVersion(id, product);
 		const tagPrefix = tagPrefixOf(id, product);
 		const drift = versionDrift({
@@ -199,7 +215,9 @@ export const status = Effect.fn("Charlotte.status")(function* (options: {
 	return { products: out, fetchProblem: fetched.problem, lastFetched };
 });
 
-export const check = Effect.fn("Charlotte.check")(function* (options: { readonly base: string }) {
+export const check = Effect.fn("Charlotte.check")(function* (options: {
+	readonly base: string;
+}) {
 	const repo = yield* Repo;
 	const config = yield* loadConfig();
 	const changedFiles = yield* repo.changedSince(options.base);
@@ -209,17 +227,23 @@ export const check = Effect.fn("Charlotte.check")(function* (options: { readonly
 		.map((f) => f.slice(CHANGES_DIR.length + 1));
 	const conditions = new Map<string, readonly ConditionOutcome[]>();
 	for (const [id, product] of Object.entries(config.products)) {
-		if (product.bumpConditions?.length) conditions.set(id, yield* evaluateConditions(id, product));
+		if (product.bumpConditions?.length)
+			conditions.set(id, yield* evaluateConditions(id, product));
 	}
 	// Files whose only changes are to keys a product ignores don't count for it.
 	const ignored = new Map<string, Set<string>>();
-	const notCounted: { product: string; file: string; keys: readonly string[] }[] = [];
+	const notCounted: {
+		product: string;
+		file: string;
+		keys: readonly string[];
+	}[] = [];
 	const mergeBase = Effect.cached(repo.mergeBase(options.base));
 	const base = yield* mergeBase;
 	for (const [id, product] of Object.entries(config.products)) {
 		for (const rule of product.ignore ?? []) {
 			for (const file of changedFiles) {
-				if (ignored.get(id)?.has(file) || !matchesAny(file, [rule.files])) continue;
+				if (ignored.get(id)?.has(file) || !matchesAny(file, [rule.files]))
+					continue;
 				const before = yield* repo.fileAt({ commit: yield* base, path: file });
 				const after = yield* repo.fileAt({ commit: "HEAD", path: file });
 				if (!sameIgnoringKeys(before?.text, after?.text, rule.keys)) continue;
@@ -237,7 +261,8 @@ export const check = Effect.fn("Charlotte.check")(function* (options: { readonly
 		changesDir: CHANGES_DIR,
 		ignored,
 	});
-	if (result.problems.length > 0) return yield* new CheckFailed({ problems: result.problems });
+	if (result.problems.length > 0)
+		return yield* new CheckFailed({ problems: result.problems });
 	// Warnings only: a checkout without tags (a shallow CI clone) finds none and says nothing.
 	const warnings: string[] = [];
 	for (const [id, product] of Object.entries(config.products)) {
@@ -267,7 +292,9 @@ export const add = Effect.fn("Charlotte.add")(function* (options: {
 	const text = formatChangeFile(options.products, options.note);
 	const checked = parseChangeFile("new.md", text);
 	if (checked._tag === "Invalid")
-		return yield* new ConfigError({ message: `the change file ${checked.reason}` });
+		return yield* new ConfigError({
+			message: `the change file ${checked.reason}`,
+		});
 	const base = options.name ?? slugFromNote(options.note);
 	let path = `${CHANGES_DIR}/${base}.md`;
 	for (let n = 2; (yield* readFileIfExists(path)) !== undefined; n++)

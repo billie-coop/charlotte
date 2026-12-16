@@ -34,12 +34,17 @@ const serializeJson = (original: string, value: Json): string => {
 };
 
 const getPath = (value: Json, path: readonly string[]): unknown =>
-	path.reduce<unknown>((at, key) => (isJsonObject(at) ? at[key] : undefined), value);
+	path.reduce<unknown>(
+		(at, key) => (isJsonObject(at) ? at[key] : undefined),
+		value,
+	);
 
 const objectAt = (value: Json, path: readonly string[], file: string): Json => {
 	const at = getPath(value, path);
 	if (!isJsonObject(at))
-		throw new FormatError(`${file}: no object at ${path.join(".") || "(root)"}`);
+		throw new FormatError(
+			`${file}: no object at ${path.join(".") || "(root)"}`,
+		);
 	return at;
 };
 
@@ -48,7 +53,8 @@ const jsonFormat = (keyPath: string): VersionFormat => {
 	return {
 		read: (contents) => {
 			const v = getPath(parseJson(contents), path);
-			if (typeof v !== "string") throw new FormatError(`no string at ${keyPath}`);
+			if (typeof v !== "string")
+				throw new FormatError(`no string at ${keyPath}`);
 			return v;
 		},
 		write: (contents, version) => writeJsonKey(contents, keyPath, version),
@@ -59,7 +65,11 @@ const jsonFormat = (keyPath: string): VersionFormat => {
  * Writes `text` at a dot path, keeping the rest of the file. When a number is
  * there now, a number is written, so `"versionCode": 580013806` stays numeric.
  */
-export const writeJsonKey = (contents: string, keyPath: string, text: string): string => {
+export const writeJsonKey = (
+	contents: string,
+	keyPath: string,
+	text: string,
+): string => {
 	const path = keyPath.split(".");
 	const last = path[path.length - 1] ?? "";
 	const json = parseJson(contents);
@@ -89,13 +99,15 @@ const zonFormat: VersionFormat = {
 
 // `project(<name> VERSION x.y.z …)`, the one top-level call; other commands'
 // VERSION arguments (cmake_minimum_required, FetchContent) are left alone.
-const CMAKE_PROJECT_VERSION = /^([ \t]*project[ \t]*\([^)]*?\bVERSION[ \t]+)([^\s)]+)/gim;
+const CMAKE_PROJECT_VERSION =
+	/^([ \t]*project[ \t]*\([^)]*?\bVERSION[ \t]+)([^\s)]+)/gim;
 
 const cmakeMatch = (contents: string): RegExpExecArray => {
 	const matches = [...contents.matchAll(CMAKE_PROJECT_VERSION)];
 	const [match] = matches;
 	if (!match) throw new FormatError("no project(… VERSION …) call");
-	if (matches.length > 1) throw new FormatError("more than one project(… VERSION …) call");
+	if (matches.length > 1)
+		throw new FormatError("more than one project(… VERSION …) call");
 	return match;
 };
 
@@ -104,7 +116,11 @@ const cmakeFormat: VersionFormat = {
 	write: (contents, version) => {
 		const match = cmakeMatch(contents);
 		const start = match.index + (match[1]?.length ?? 0);
-		return contents.slice(0, start) + version + contents.slice(start + (match[2]?.length ?? 0));
+		return (
+			contents.slice(0, start) +
+			version +
+			contents.slice(start + (match[2]?.length ?? 0))
+		);
 	},
 };
 

@@ -9,7 +9,14 @@
  * to the deployed commit, the same two ways.
  */
 import { Clock, Effect, Schema } from "effect";
-import { deployRecordPath, deployRef, nameOf, type Product, stepOf, tagPrefixOf } from "../config";
+import {
+	deployRecordPath,
+	deployRef,
+	nameOf,
+	type Product,
+	stepOf,
+	tagPrefixOf,
+} from "../config";
 import {
 	type DeployCheck,
 	deployDecision,
@@ -39,7 +46,10 @@ export const PendingRecord = Schema.Struct({
 export type PendingRecord = typeof PendingRecord.Type;
 
 /** What `--record-out` writes for a deploy recorded by a ref: the ref to move and where to. */
-export const PendingRef = Schema.Struct({ ref: Schema.String, commit: Schema.String });
+export const PendingRef = Schema.Struct({
+	ref: Schema.String,
+	commit: Schema.String,
+});
 export type PendingRef = typeof PendingRef.Type;
 
 export interface DeployContext {
@@ -99,9 +109,14 @@ export type DeployEvent =
 			readonly failure?: string;
 	  };
 
-const decodeDeployFile = Schema.decodeUnknownEffect(Schema.fromJsonString(DeployFile));
+const decodeDeployFile = Schema.decodeUnknownEffect(
+	Schema.fromJsonString(DeployFile),
+);
 
-const readDeployFile = Effect.fnUntraced(function* (commit: string, id: string) {
+const readDeployFile = Effect.fnUntraced(function* (
+	commit: string,
+	id: string,
+) {
 	const path = deployRecordPath(id);
 	const found = yield* (yield* Repo).fileAt({ commit, path });
 	if (!found) return { blob: null, file: undefined, text: undefined };
@@ -123,7 +138,9 @@ const recordIndent = Effect.fnUntraced(function* (
 ) {
 	const own = recordText === undefined ? undefined : jsonIndentOf(recordText);
 	if (own !== undefined) return own;
-	const json = product.versionFiles.find((f) => f.format === "json" || f.format === "expo-app");
+	const json = product.versionFiles.find(
+		(f) => f.format === "json" || f.format === "expo-app",
+	);
 	if (json) {
 		const found = yield* (yield* Repo).fileAt({ commit, path: json.file });
 		const indent = found ? jsonIndentOf(found.text) : undefined;
@@ -185,17 +202,26 @@ export const deploy = Effect.fn("Charlotte.deploy")(function* (options: {
 			message: `"${options.environment}" is not an environment: ${environmentList(config)}`,
 		});
 	const product = yield* productOf(config, options.product);
-	const resolved = resolveTarget({ id: options.product, product, target: options.target });
-	if ("refused" in resolved) return yield* new DeployRefused({ reasons: [resolved.refused] });
+	const resolved = resolveTarget({
+		id: options.product,
+		product,
+		target: options.target,
+	});
+	if ("refused" in resolved)
+		return yield* new DeployRefused({ reasons: [resolved.refused] });
 	const step = stepOf(resolved.target, options.environment);
 	if (!step)
 		return yield* new DeployRefused({
-			reasons: [`${options.product} ${resolved.name} has no ${options.environment} deploy`],
+			reasons: [
+				`${options.product} ${resolved.name} has no ${options.environment} deploy`,
+			],
 		});
 	const settings = settingsFor(environment, step);
 	if (options.recordOnly && !settings.recordOnly)
 		return yield* new DeployRefused({
-			reasons: [`${options.environment} doesn't allow --record-only (its recordOnly is off)`],
+			reasons: [
+				`${options.environment} doesn't allow --record-only (its recordOnly is off)`,
+			],
 		});
 	if (options.rollback && settings.deploys === "any-commit")
 		return yield* new DeployRefused({
@@ -205,10 +231,15 @@ export const deploy = Effect.fn("Charlotte.deploy")(function* (options: {
 		});
 	const commit = yield* repo.head;
 	const branch = yield* repo.currentBranch;
-	const withExtra = (command: readonly string[]) => [...command, ...(options.extraArgs ?? [])];
+	const withExtra = (command: readonly string[]) => [
+		...command,
+		...(options.extraArgs ?? []),
+	];
 
 	const byFile = settings.record === "file";
-	const dependsOn = settings.checkDependencies ? (resolved.target.dependsOn ?? []) : [];
+	const dependsOn = settings.checkDependencies
+		? (resolved.target.dependsOn ?? [])
+		: [];
 	// A deploy of any commit kept by a ref with nothing to check needs nothing from the remote.
 	const main =
 		settings.deploys !== "any-commit" || byFile || dependsOn.length > 0
@@ -219,16 +250,25 @@ export const deploy = Effect.fn("Charlotte.deploy")(function* (options: {
 				})
 			: undefined;
 	const noFile = { blob: null, file: undefined, text: undefined };
-	const own = main === undefined ? noFile : yield* readDeployFile(main, options.product);
+	const own =
+		main === undefined ? noFile : yield* readDeployFile(main, options.product);
 	const dependencies: (DeployRecord | undefined)[] = [];
 	for (const dep of dependsOn) {
 		const depId = dep.product ?? options.product;
 		const other = yield* productOf(config, depId);
-		const depTarget = resolveTarget({ id: depId, product: other, target: dep.target });
+		const depTarget = resolveTarget({
+			id: depId,
+			product: other,
+			target: dep.target,
+		});
 		const { file } =
-			depId === options.product || main === undefined ? own : yield* readDeployFile(main, depId);
+			depId === options.product || main === undefined
+				? own
+				: yield* readDeployFile(main, depId);
 		dependencies.push(
-			"name" in depTarget ? file?.targets[depTarget.name]?.[options.environment] : undefined,
+			"name" in depTarget
+				? file?.targets[depTarget.name]?.[options.environment]
+				: undefined,
 		);
 	}
 	const tagPrefix = tagPrefixOf(options.product, product);
@@ -241,7 +281,10 @@ export const deploy = Effect.fn("Charlotte.deploy")(function* (options: {
 		head: commit,
 		mainHead: main,
 		tagsAtHead: settings.deploys === "release" ? yield* repo.tagsAtHead : [],
-		productTags: settings.deploys === "release" ? yield* repo.tagsWithPrefix(tagPrefix) : [],
+		productTags:
+			settings.deploys === "release"
+				? yield* repo.tagsWithPrefix(tagPrefix)
+				: [],
 		inCi: options.context.inCi,
 		rollback: options.rollback,
 		recordOnly: options.recordOnly ?? false,
@@ -279,7 +322,9 @@ export const deploy = Effect.fn("Charlotte.deploy")(function* (options: {
 
 	const record: DeployRecord | undefined = byFile
 		? {
-				...(decision.version ? { version: decision.version, tag: decision.tag } : {}),
+				...(decision.version
+					? { version: decision.version, tag: decision.tag }
+					: {}),
 				commit,
 				deployedAt: new Date().toISOString(),
 				by: options.context.actor ?? (yield* repo.userName),
@@ -290,7 +335,9 @@ export const deploy = Effect.fn("Charlotte.deploy")(function* (options: {
 		: undefined;
 	const plan = {
 		...checked,
-		...(decision.tag && decision.version ? { tag: decision.tag, version: decision.version } : {}),
+		...(decision.tag && decision.version
+			? { tag: decision.tag, version: decision.version }
+			: {}),
 		...(record ? { record } : {}),
 		...(options.dryRun && step.dryRun === "command" && !options.recordOnly
 			? { runsOnDryRun: true }
@@ -308,10 +355,13 @@ export const deploy = Effect.fn("Charlotte.deploy")(function* (options: {
 			? {
 					CHARLOTTE_TAG: decision.tag,
 					CHARLOTTE_VERSION: decision.version,
-					CHARLOTTE_PRERELEASE: parseVersion(decision.version)?.prerelease.join(".") ?? "",
+					CHARLOTTE_PRERELEASE:
+						parseVersion(decision.version)?.prerelease.join(".") ?? "",
 				}
 			: {}),
-		...(settings.deploys === "any-commit" ? {} : { CHARLOTTE_ROLLBACK: String(options.rollback) }),
+		...(settings.deploys === "any-commit"
+			? {}
+			: { CHARLOTTE_ROLLBACK: String(options.rollback) }),
 	};
 	// A dry run: the command runs only when the step says it honours CHARLOTTE_DRY_RUN; nothing is recorded.
 	if (options.dryRun) {
@@ -320,7 +370,9 @@ export const deploy = Effect.fn("Charlotte.deploy")(function* (options: {
 		return done({ ...plan, durationMs });
 	}
 
-	const durationMs = options.recordOnly ? undefined : yield* runCommand(plan.command, env);
+	const durationMs = options.recordOnly
+		? undefined
+		: yield* runCommand(plan.command, env);
 	const outcome = {
 		...plan,
 		...(durationMs === undefined ? {} : { durationMs }),
@@ -329,16 +381,24 @@ export const deploy = Effect.fn("Charlotte.deploy")(function* (options: {
 	if (record === undefined) {
 		if (options.recordOut !== undefined) {
 			const pending: PendingRef = { ref, commit };
-			yield* writeFile(options.recordOut, `${JSON.stringify(pending, null, 2)}\n`);
-			return done({ ...outcome, recorded: "written" as const, recordOut: options.recordOut });
-		}
-		yield* repo
-			.pushRef({ remote: options.remote, ref, commit })
-			.pipe(
-				Effect.mapError(
-					(e) => new RepoError({ message: `Deployed, but ${ref} was not moved: ${e.message}` }),
-				),
+			yield* writeFile(
+				options.recordOut,
+				`${JSON.stringify(pending, null, 2)}\n`,
 			);
+			return done({
+				...outcome,
+				recorded: "written" as const,
+				recordOut: options.recordOut,
+			});
+		}
+		yield* repo.pushRef({ remote: options.remote, ref, commit }).pipe(
+			Effect.mapError(
+				(e) =>
+					new RepoError({
+						message: `Deployed, but ${ref} was not moved: ${e.message}`,
+					}),
+			),
+		);
 		return done({ ...outcome, recorded: "pushed" as const });
 	}
 
@@ -357,20 +417,42 @@ export const deploy = Effect.fn("Charlotte.deploy")(function* (options: {
 	const message = `deploy: ${options.product} ${decision.version ?? commit.slice(0, 12)} to ${options.environment} (${resolved.name}${options.rollback ? ", rollback" : ""}${options.recordOnly ? ", record only" : ""})`;
 
 	if (options.recordOut !== undefined) {
-		const pending: PendingRecord = { path, before: own.blob, contents, message };
-		yield* writeFile(options.recordOut, `${JSON.stringify(pending, null, 2)}\n`);
-		return done({ ...outcome, recorded: "written" as const, recordOut: options.recordOut });
+		const pending: PendingRecord = {
+			path,
+			before: own.blob,
+			contents,
+			message,
+		};
+		yield* writeFile(
+			options.recordOut,
+			`${JSON.stringify(pending, null, 2)}\n`,
+		);
+		return done({
+			...outcome,
+			recorded: "written" as const,
+			recordOut: options.recordOut,
+		});
 	}
 
 	let parent = base;
 	for (let attempt = 1; ; attempt++) {
 		const next = yield* repo.commitFile({ parent, path, contents, message });
 		if (
-			(yield* repo.pushCommit({ remote: options.remote, branch: options.branch, commit: next })) ===
-			"pushed"
+			(yield* repo.pushCommit({
+				remote: options.remote,
+				branch: options.branch,
+				commit: next,
+			})) === "pushed"
 		)
-			return done({ ...outcome, recorded: "pushed" as const, recordCommit: next });
-		parent = yield* repo.fetchBranch({ remote: options.remote, branch: options.branch });
+			return done({
+				...outcome,
+				recorded: "pushed" as const,
+				recordCommit: next,
+			});
+		parent = yield* repo.fetchBranch({
+			remote: options.remote,
+			branch: options.branch,
+		});
 		const now = yield* repo.fileAt({ commit: parent, path });
 		const notRecorded = `Deployed, but not recorded. Add this as ${path} on ${options.branch}:\n${contents}`;
 		if ((now?.blob ?? null) !== own.blob)

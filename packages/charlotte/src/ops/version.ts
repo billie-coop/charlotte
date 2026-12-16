@@ -14,8 +14,17 @@ import {
 	type Product,
 	tagPrefixOf,
 } from "../config";
-import { orderNotes, prependSection, releaseDate, renderSection } from "../core/changelog";
-import { type ChangeFile, formatChangeFile, withoutProduct } from "../core/changes";
+import {
+	orderNotes,
+	prependSection,
+	releaseDate,
+	renderSection,
+} from "../core/changelog";
+import {
+	type ChangeFile,
+	formatChangeFile,
+	withoutProduct,
+} from "../core/changes";
 import { matchesAny } from "../core/glob";
 import { decideRelease } from "../core/policy";
 import { type FileVersions, selfCheck } from "../core/selfCheck";
@@ -66,10 +75,16 @@ const lastLines = (output: string): string[] =>
 				.map((line) => `  ${line}`);
 
 const tryFormat = <A>(file: string, f: () => A) =>
-	Effect.try({ try: f, catch: (e) => new FileError({ path: file, message: String(e) }) });
+	Effect.try({
+		try: f,
+		catch: (e) => new FileError({ path: file, message: String(e) }),
+	});
 
 /** The current version, from the first version file; every other file must agree. */
-export const readCurrentVersion = Effect.fnUntraced(function* (id: string, product: Product) {
+export const readCurrentVersion = Effect.fnUntraced(function* (
+	id: string,
+	product: Product,
+) {
 	const versions: { file: string; version: string }[] = [];
 	for (const file of product.versionFiles) {
 		if (isDerived(file)) continue;
@@ -101,7 +116,9 @@ const derivedValue = Effect.fnUntraced(function* (options: {
 	const values = versionValues(options.version, options.stages);
 	for (const [name, input] of Object.entries(options.file.inputs ?? {})) {
 		const text = options.files.get(input.file) ?? (yield* readFile(input.file));
-		const raw = yield* tryFormat(input.file, () => readJsonKey(text, input.key));
+		const raw = yield* tryFormat(input.file, () =>
+			readJsonKey(text, input.key),
+		);
 		const part =
 			input.part === undefined || typeof raw !== "string"
 				? raw
@@ -114,7 +131,9 @@ const derivedValue = Effect.fnUntraced(function* (options: {
 	}
 	const rendered = renderTemplate(options.file.value, values);
 	if (rendered._tag === "Invalid")
-		return yield* new ConfigError({ message: `${options.file.file}: ${rendered.problem}` });
+		return yield* new ConfigError({
+			message: `${options.file.file}: ${rendered.problem}`,
+		});
 	return rendered.text;
 });
 
@@ -143,8 +162,11 @@ export const version = Effect.fn("Charlotte.version")(function* (options: {
 	const invalid = parsed.flatMap((r) =>
 		r._tag === "Invalid" ? [`${CHANGES_DIR}/${r.name} ${r.reason}`] : [],
 	);
-	if (invalid.length > 0) return yield* new ReleaseRefused({ reasons: invalid });
-	const changes: ChangeFile[] = parsed.flatMap((r) => (r._tag === "Parsed" ? [r.change] : []));
+	if (invalid.length > 0)
+		return yield* new ReleaseRefused({ reasons: invalid });
+	const changes: ChangeFile[] = parsed.flatMap((r) =>
+		r._tag === "Parsed" ? [r.change] : [],
+	);
 
 	const currentVersion = yield* readCurrentVersion(id, product);
 	const conditions = yield* evaluateConditions(id, product);
@@ -167,12 +189,16 @@ export const version = Effect.fn("Charlotte.version")(function* (options: {
 	let decision = decide(changes);
 	const test = decision._tag === "Nothing" && options.testPatch === true;
 	if (test) decision = decide([...changes, testChange]);
-	if (decision._tag === "Nothing") return yield* new ReleaseRefused({ reasons: [decision.reason] });
-	if (decision._tag === "Refused") return yield* new ReleaseRefused({ reasons: decision.reasons });
+	if (decision._tag === "Nothing")
+		return yield* new ReleaseRefused({ reasons: [decision.reason] });
+	if (decision._tag === "Refused")
+		return yield* new ReleaseRefused({ reasons: decision.reasons });
 
 	const tag = `${tagPrefixOf(id, product)}${decision.version}`;
 	if (yield* repo.tagExists(tag))
-		return yield* new ReleaseRefused({ reasons: [`tag ${tag} already exists`] });
+		return yield* new ReleaseRefused({
+			reasons: [`tag ${tag} already exists`],
+		});
 
 	// Every write is computed first, so a dry run and a real run plan the same thing.
 	const writes = new Map<string, string>();
@@ -180,7 +206,9 @@ export const version = Effect.fn("Charlotte.version")(function* (options: {
 	const fileVersions: FileVersions[] = [];
 	const next = parseVersion(decision.version);
 	if (!next)
-		return yield* new ReleaseRefused({ reasons: [`${decision.version} is not a SemVer version`] });
+		return yield* new ReleaseRefused({
+			reasons: [`${decision.version} is not a SemVer version`],
+		});
 	for (const file of product.versionFiles) {
 		const before = writes.get(file.file) ?? (yield* readFile(file.file));
 		const expected = isDerived(file)
@@ -205,7 +233,9 @@ export const version = Effect.fn("Charlotte.version")(function* (options: {
 	const addedNewestFirst = [
 		...(yield* repo
 			.addedIn({ ref: "HEAD", dir: CHANGES_DIR })
-			.pipe(Effect.catch(() => Effect.succeed(new Map<string, string>())))).keys(),
+			.pipe(
+				Effect.catch(() => Effect.succeed(new Map<string, string>())),
+			)).keys(),
 	];
 	const section = renderSection({
 		version: decision.version,
@@ -264,7 +294,8 @@ export const version = Effect.fn("Charlotte.version")(function* (options: {
 			plannedFiles: files,
 		}),
 	);
-	if (contentProblems.length > 0) return yield* new ReleaseRefused({ reasons: contentProblems });
+	if (contentProblems.length > 0)
+		return yield* new ReleaseRefused({ reasons: contentProblems });
 	if (options.dryRun) return plan;
 
 	for (const [path, contents] of writes) yield* writeFile(path, contents);
@@ -288,7 +319,10 @@ export const version = Effect.fn("Charlotte.version")(function* (options: {
 			})
 			.pipe(
 				Effect.mapError(
-					(e) => new ReleaseRefused({ reasons: [`generate: ${command.join(" ")}: ${e.message}`] }),
+					(e) =>
+						new ReleaseRefused({
+							reasons: [`generate: ${command.join(" ")}: ${e.message}`],
+						}),
 				),
 			);
 		if (result.exitCode !== 0)
@@ -299,7 +333,8 @@ export const version = Effect.fn("Charlotte.version")(function* (options: {
 				],
 			});
 		for (const path of yield* repo.uncommitted)
-			if (!files.includes(path) && matchesAny(path, patterns)) generated.push(path);
+			if (!files.includes(path) && matchesAny(path, patterns))
+				generated.push(path);
 	}
 	const planned = [...files, ...generated].sort();
 

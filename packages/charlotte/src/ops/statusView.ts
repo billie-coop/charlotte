@@ -16,7 +16,10 @@ interface Cell {
 const next = (n: NextRelease): Cell => {
 	switch (n._tag) {
 		case "Release":
-			return { text: `${EMOJI.release} ${n.version} ${n.bump}`, style: "green" };
+			return {
+				text: `${EMOJI.release} ${n.version} ${n.bump}`,
+				style: "green",
+			};
 		case "Refused":
 			return { text: `${EMOJI.refused} refused: ${n.reason}`, style: "red" };
 		case "Nothing":
@@ -27,10 +30,16 @@ const next = (n: NextRelease): Cell => {
 const behindText = (behind: number, branch: string) =>
 	behind === 0 ? "" : `, ${behind} behind ${branch}`;
 
-const deployRef = ({ environment, target, status: s }: TargetRef, branch: string): Cell => {
+const deployRef = (
+	{ environment, target, status: s }: TargetRef,
+	branch: string,
+): Cell => {
 	switch (s._tag) {
 		case "NoDeploy":
-			return { text: `○ ${environment} ${target}: no deploy yet`, style: "dim" };
+			return {
+				text: `○ ${environment} ${target}: no deploy yet`,
+				style: "dim",
+			};
 		case "NotCompared":
 			return {
 				text: `? ${environment} ${target}: ${s.commit.slice(0, 7)}, not compared with ${branch}`,
@@ -57,10 +66,18 @@ const productLines = (p: ProductStatus, branch: string): Cell[][] => {
 		{ text: p.labels.join(" "), style: "dim" },
 		{ text: p.current },
 		next(p.next),
-		p.pending === 0 ? { text: "" } : { text: `${p.pending} pending`, style: "dim" },
+		p.pending === 0
+			? { text: "" }
+			: { text: `${p.pending} pending`, style: "dim" },
 		first ?? { text: "" },
 	];
-	return [head, ...rest.map((cell) => [...head.slice(0, -1).map(() => ({ text: "" })), cell])];
+	return [
+		head,
+		...rest.map((cell) => [
+			...head.slice(0, -1).map(() => ({ text: "" })),
+			cell,
+		]),
+	];
 };
 
 export const renderStatus = (options: {
@@ -80,7 +97,10 @@ export const renderStatus = (options: {
 	);
 	const widths = [...groups.values()]
 		.flat()
-		.reduce<number[]>((w, cells) => cells.map((c, i) => Math.max(w[i] ?? 0, c.text.length)), []);
+		.reduce<number[]>(
+			(w, cells) => cells.map((c, i) => Math.max(w[i] ?? 0, c.text.length)),
+			[],
+		);
 	// With no groups in the config there's nothing to head: the products are listed flush.
 	const headed = !(groups.size === 1 && groups.has(OTHER_GROUP));
 	const indent = headed ? "  " : "";
@@ -91,7 +111,10 @@ export const renderStatus = (options: {
 			lines.push(paint({ text: group, style: "bold" }, 0));
 		}
 		for (const cells of rows) {
-			const shown = cells.slice(0, cells.findLastIndex((c) => c.text !== "") + 1);
+			const shown = cells.slice(
+				0,
+				cells.findLastIndex((c) => c.text !== "") + 1,
+			);
 			// The last cell isn't padded, so no line ends in spaces.
 			lines.push(
 				`${indent}${shown.map((c, i) => paint(c, i === shown.length - 1 ? 0 : (widths[i] ?? 0))).join("  ")}`,

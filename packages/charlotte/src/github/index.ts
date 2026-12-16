@@ -9,16 +9,19 @@ import * as blocks from "./blocks";
 export type { GithubSettings } from "./blocks";
 
 /** From `GITHUB_TOKEN` (or `GH_TOKEN`), `GITHUB_REPOSITORY` and `GITHUB_API_URL`. */
-export const githubSettings = (env: Readonly<Record<string, string | undefined>> = process.env) =>
-	runBlock(blocks.githubSettings(env));
+export const githubSettings = (
+	env: Readonly<Record<string, string | undefined>> = process.env,
+) => runBlock(blocks.githubSettings(env));
 
 /** Creates a GitHub release at an existing tag; resolves with its page. */
-export const createRelease = (options: Parameters<typeof blocks.createRelease>[0]) =>
-	runBlock(blocks.createRelease(options));
+export const createRelease = (
+	options: Parameters<typeof blocks.createRelease>[0],
+) => runBlock(blocks.createRelease(options));
 
 /** A dry run of `createRelease`: checks the token, the repository and that the tag has no release yet; creates nothing. */
-export const checkRelease = (options: Parameters<typeof blocks.checkRelease>[0]) =>
-	runBlock(blocks.checkRelease(options));
+export const checkRelease = (
+	options: Parameters<typeof blocks.checkRelease>[0],
+) => runBlock(blocks.checkRelease(options));
 
 export type { DispatchOptions, RunWorkflowOptions } from "./blocks";
 
@@ -27,8 +30,10 @@ export const defaultBranch = (settings: blocks.GithubSettings) =>
 	runBlock(blocks.defaultBranch(settings));
 
 /** Rejects unless the workflow exists and is enabled; resolves with its name. */
-export const checkWorkflow = (settings: blocks.GithubSettings, workflow: string) =>
-	runBlock(blocks.checkWorkflow(settings, workflow));
+export const checkWorkflow = (
+	settings: blocks.GithubSettings,
+	workflow: string,
+) => runBlock(blocks.checkWorkflow(settings, workflow));
 
 /** Starts the workflow; resolves with the run it started, `{ runId, url }`. */
 export const dispatchWorkflow = (

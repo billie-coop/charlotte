@@ -8,7 +8,9 @@ export class Repo extends Context.Service<
 		/** Absolute path of the repository root. */
 		readonly root: Effect.Effect<string, RepoError>;
 		/** Files changed between the merge base of `base` and HEAD, and HEAD. */
-		readonly changedSince: (base: string) => Effect.Effect<readonly string[], RepoError>;
+		readonly changedSince: (
+			base: string,
+		) => Effect.Effect<readonly string[], RepoError>;
 		/** The commit `changedSince(base)` compares HEAD with. */
 		readonly mergeBase: (base: string) => Effect.Effect<string, RepoError>;
 		/** Files that differ from HEAD in the working tree, untracked ones included. */
@@ -39,7 +41,9 @@ export class Repo extends Context.Service<
 		/** Tags pointing at HEAD. */
 		readonly tagsAtHead: Effect.Effect<readonly string[], RepoError>;
 		/** Every local tag starting with `prefix`. */
-		readonly tagsWithPrefix: (prefix: string) => Effect.Effect<readonly string[], RepoError>;
+		readonly tagsWithPrefix: (
+			prefix: string,
+		) => Effect.Effect<readonly string[], RepoError>;
 		/**
 		 * Fetches a branch and every tag; returns the commit the branch is at on the
 		 * remote. `skipFetch` reads the local copy of the remote branch instead.
@@ -53,7 +57,10 @@ export class Repo extends Context.Service<
 		readonly fileAt: (options: {
 			readonly commit: string;
 			readonly path: string;
-		}) => Effect.Effect<{ readonly blob: string; readonly text: string } | undefined, RepoError>;
+		}) => Effect.Effect<
+			{ readonly blob: string; readonly text: string } | undefined,
+			RepoError
+		>;
 		/**
 		 * A new commit on `parent` that changes only `path`, made without touching
 		 * the working tree or the index. Returns its id.
@@ -92,9 +99,13 @@ export class Repo extends Context.Service<
 		/** When `fetchDeployRefs` last ran here; `undefined` when it never has. */
 		readonly lastFetched: Effect.Effect<Date | undefined, RepoError>;
 		/** Local refs under `prefix` (e.g. `refs/deploys/staging/`), by the rest of their name, and their commits. */
-		readonly refsUnder: (prefix: string) => Effect.Effect<ReadonlyMap<string, string>, RepoError>;
+		readonly refsUnder: (
+			prefix: string,
+		) => Effect.Effect<ReadonlyMap<string, string>, RepoError>;
 		/** The URL `remote` fetches from; `undefined` when there's no such remote. */
-		readonly remoteUrl: (remote: string) => Effect.Effect<string | undefined, RepoError>;
+		readonly remoteUrl: (
+			remote: string,
+		) => Effect.Effect<string | undefined, RepoError>;
 		/** Each file under `dir` that `ref`'s history added, with the newest commit that added it; the file added last comes first. */
 		readonly addedIn: (options: {
 			readonly ref: string;

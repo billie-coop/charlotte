@@ -47,14 +47,19 @@ const INTRODUCTION = "Introduction";
  * are left out.
  */
 export const splitReadme = (readme: string): Docs => {
-	const pages: Array<{ title: string; lines: string[] }> = [{ title: INTRODUCTION, lines: [] }];
+	const pages: Array<{ title: string; lines: string[] }> = [
+		{ title: INTRODUCTION, lines: [] },
+	];
 	const anchors = new Map<string, string>();
 	const seen = new Map<string, number>();
 	let fence: string | undefined;
 
 	for (const line of readme.split("\n")) {
 		const fenceMatch = /^(`{3,}|~{3,})/.exec(line);
-		if (fenceMatch?.[1] && (fence === undefined || fenceMatch[1].startsWith(fence))) {
+		if (
+			fenceMatch?.[1] &&
+			(fence === undefined || fenceMatch[1].startsWith(fence))
+		) {
 			fence = fence === undefined ? fenceMatch[1] : undefined;
 		}
 		const heading = fence === undefined ? /^(#{1,6}) (.+)$/.exec(line) : null;
@@ -78,7 +83,11 @@ export const splitReadme = (readme: string): Docs => {
 			anchors.set(githubAnchor, `${slugify(current.title)}/${slug}`);
 		}
 
-		if (fence === undefined && /^> \*\*(Purpose|Last updated|Status):\*\*/.test(line)) continue;
+		if (
+			fence === undefined &&
+			/^> \*\*(Purpose|Last updated|Status):\*\*/.test(line)
+		)
+			continue;
 		current.lines.push(line);
 	}
 
@@ -111,7 +120,10 @@ const unescapeHtml = (html: string): string =>
  * (`#deploys/deploy-refs`), so every section has a link of its own, and
  * the README's `#anchor` links pointed at the page that now holds them.
  */
-export const renderPage = (page: DocPage, anchors: ReadonlyMap<string, string>): RenderedPage => {
+export const renderPage = (
+	page: DocPage,
+	anchors: ReadonlyMap<string, string>,
+): RenderedPage => {
 	const toc: TocEntry[] = [];
 	const marked = new Marked({
 		renderer: {
@@ -127,7 +139,9 @@ export const renderPage = (page: DocPage, anchors: ReadonlyMap<string, string>):
 				if (/^https?:/.test(href)) {
 					return `<a href="${escapeAttribute(href)}" target="_blank" rel="noreferrer">${text}</a>`;
 				}
-				const route = href.startsWith("#") ? anchors.get(href.slice(1)) : undefined;
+				const route = href.startsWith("#")
+					? anchors.get(href.slice(1))
+					: undefined;
 				return `<a href="${escapeAttribute(route ? `#${route}` : href)}">${text}</a>`;
 			},
 		},

@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { DashProduct } from "../../src/ops/dash";
-import { graphEdges, layoutGraph, NODE, renderDashGraph } from "../../src/ops/dashGraph";
+import {
+	graphEdges,
+	layoutGraph,
+	NODE,
+	renderDashGraph,
+} from "../../src/ops/dashGraph";
 
-const product = (overrides: Partial<DashProduct> & Pick<DashProduct, "id">): DashProduct => ({
+const product = (
+	overrides: Partial<DashProduct> & Pick<DashProduct, "id">,
+): DashProduct => ({
 	name: overrides.id,
 	labels: [],
 	version: "1.0.0",
@@ -18,13 +25,21 @@ const product = (overrides: Partial<DashProduct> & Pick<DashProduct, "id">): Das
 
 const products = [
 	product({ id: "db", group: "A" }),
-	product({ id: "core", group: "A", sharesPaths: [{ product: "app", paths: ["core/**"] }] }),
+	product({
+		id: "core",
+		group: "A",
+		sharesPaths: [{ product: "app", paths: ["core/**"] }],
+	}),
 	product({
 		id: "app",
 		group: "A",
 		name: "App <one>",
 		needs: [
-			{ product: "db", deploys: [{ from: "ota", to: "migrations" }], releaseAfter: false },
+			{
+				product: "db",
+				deploys: [{ from: "ota", to: "migrations" }],
+				releaseAfter: false,
+			},
 			{ product: "core", deploys: [], releaseAfter: true },
 		],
 		sharesPaths: [{ product: "core", paths: ["core/**"] }],
@@ -32,20 +47,26 @@ const products = [
 	product({
 		id: "site",
 		group: "A",
-		needs: [{ product: "app", deploys: [{ from: "site" }], releaseAfter: false }],
+		needs: [
+			{ product: "app", deploys: [{ from: "site" }], releaseAfter: false },
+		],
 	}),
 	product({ id: "backend", group: "B" }),
 	product({
 		id: "admin",
 		group: "B",
-		needs: [{ product: "backend", deploys: [{ from: "site" }], releaseAfter: false }],
+		needs: [
+			{ product: "backend", deploys: [{ from: "site" }], releaseAfter: false },
+		],
 	}),
 	product({ id: "alone", group: "B" }),
 ];
 
 describe("graphEdges", () => {
 	it("runs each need from the product needed, and shared paths once a pair", () => {
-		expect(graphEdges(products).map((e) => [e.kind, e.from, e.to, e.releaseOnly])).toEqual([
+		expect(
+			graphEdges(products).map((e) => [e.kind, e.from, e.to, e.releaseOnly]),
+		).toEqual([
 			["needs", "db", "app", false],
 			["needs", "core", "app", true],
 			["paths", "app", "core", false],
@@ -72,18 +93,24 @@ describe("layoutGraph", () => {
 			Math.min(top("backend"), top("admin")),
 		);
 		expect(layout.nodes.has("alone")).toBe(false);
-		expect(layout.width).toBe(NODE.pad * 2 + 3 * NODE.width + 2 * NODE.columnGap);
+		expect(layout.width).toBe(
+			NODE.pad * 2 + 3 * NODE.width + 2 * NODE.columnGap,
+		);
 	});
 
 	it("survives a cycle in the config", () => {
 		const cycle = layoutGraph([
 			product({
 				id: "a",
-				needs: [{ product: "b", deploys: [{ from: "x" }], releaseAfter: false }],
+				needs: [
+					{ product: "b", deploys: [{ from: "x" }], releaseAfter: false },
+				],
 			}),
 			product({
 				id: "b",
-				needs: [{ product: "a", deploys: [{ from: "x" }], releaseAfter: false }],
+				needs: [
+					{ product: "a", deploys: [{ from: "x" }], releaseAfter: false },
+				],
 			}),
 		]);
 		expect(cycle.nodes.size).toBe(2);
@@ -96,12 +123,18 @@ describe("renderDashGraph", () => {
 	it("draws a node per linked product, escaped, and lists the rest", () => {
 		expect(html.match(/<g class="node"/g)).toHaveLength(6);
 		expect(html).toContain("App &lt;one&gt;");
-		expect(html).toContain('<span class="chip" data-id="alone" data-labels="">alone</span>');
+		expect(html).toContain(
+			'<span class="chip" data-id="alone" data-labels="">alone</span>',
+		);
 	});
 
 	it("styles an edge by what it is, with an arrow for a need", () => {
-		expect(html).toContain('<g class="edge release" data-from="core" data-to="app">');
-		expect(html).toContain('<g class="edge paths" data-from="app" data-to="core">');
+		expect(html).toContain(
+			'<g class="edge release" data-from="core" data-to="app">',
+		);
+		expect(html).toContain(
+			'<g class="edge paths" data-from="app" data-to="core">',
+		);
 		expect(html).toContain("<title>app needs db: ota → migrations</title>");
 		expect(html).toMatch(
 			/class="edge deploy" data-from="db"[\s\S]*?marker-end="url\(#arrow-deploy\)"/,
@@ -109,6 +142,8 @@ describe("renderDashGraph", () => {
 	});
 
 	it("says so when nothing depends on anything", () => {
-		expect(renderDashGraph([product({ id: "x" })])).toContain("No product depends on another.");
+		expect(renderDashGraph([product({ id: "x" })])).toContain(
+			"No product depends on another.",
+		);
 	});
 });

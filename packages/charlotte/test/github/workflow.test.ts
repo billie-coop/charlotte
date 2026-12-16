@@ -42,7 +42,14 @@ const answer = (req: Request): [number, unknown] => {
 		return [200, { name: "Deploy docs", state: github.workflowState }];
 	if (req.method === "POST" && req.url === `${WF}/dispatches`)
 		return github.dispatchStatus === 200
-			? [200, { workflow_run_id: 7, run_url: "https://api.example.com/x", html_url: RUN }]
+			? [
+					200,
+					{
+						workflow_run_id: 7,
+						run_url: "https://api.example.com/x",
+						html_url: RUN,
+					},
+				]
 			: [github.dispatchStatus, undefined];
 	if (req.method === "GET" && req.url.startsWith(`${WF}/runs?`)) {
 		const dispatch = requests.find((r) => r.method === "POST")?.body as
@@ -52,7 +59,13 @@ const answer = (req: Request): [number, unknown] => {
 			200,
 			{
 				workflow_runs: [
-					{ id: 6, html_url: "other", status: "queued", conclusion: null, display_title: "Docs" },
+					{
+						id: 6,
+						html_url: "other",
+						status: "queued",
+						conclusion: null,
+						display_title: "Docs",
+					},
 					{
 						id: 7,
 						html_url: RUN,
@@ -68,7 +81,11 @@ const answer = (req: Request): [number, unknown] => {
 		const asked = requests.filter((r) => r.url === req.url).length;
 		return [
 			200,
-			{ id: 7, html_url: RUN, ...github.states[Math.min(asked, github.states.length) - 1] },
+			{
+				id: 7,
+				html_url: RUN,
+				...github.states[Math.min(asked, github.states.length) - 1],
+			},
 		];
 	}
 	return [404, { message: "Not Found" }];
@@ -125,12 +142,18 @@ afterEach(async () => {
 
 describe("github workflow blocks", () => {
 	it("dispatches on the default branch, follows the run it started, and succeeds when it does", async () => {
-		expect(await quick({ workflow: "docs.yml", inputs: { ref: "v1.2.0" } })).toBe("succeeded");
+		expect(
+			await quick({ workflow: "docs.yml", inputs: { ref: "v1.2.0" } }),
+		).toBe("succeeded");
 		expect(posts()).toEqual([
 			{
 				method: "POST",
 				url: `${WF}/dispatches`,
-				body: { ref: "trunk", inputs: { ref: "v1.2.0" }, return_run_details: true },
+				body: {
+					ref: "trunk",
+					inputs: { ref: "v1.2.0" },
+					return_run_details: true,
+				},
 			},
 		]);
 		expect(requests.filter((r) => r.url.endsWith("/runs/7"))).toHaveLength(3);
@@ -138,16 +161,20 @@ describe("github workflow blocks", () => {
 
 	it("fails when the run fails", async () => {
 		github.states = [{ status: "completed", conclusion: "failure" }];
-		expect(await quick({ workflow: "docs.yml", ref: "main" })).toContain(`${RUN} ended failure`);
+		expect(await quick({ workflow: "docs.yml", ref: "main" })).toContain(
+			`${RUN} ended failure`,
+		);
 	});
 
 	it("on a dry run checks the workflow and dispatches nothing", async () => {
-		expect(await quick({ workflow: "docs.yml", ref: "main", dryRun: true })).toBe("succeeded");
+		expect(
+			await quick({ workflow: "docs.yml", ref: "main", dryRun: true }),
+		).toBe("succeeded");
 		expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([`GET ${WF}`]);
 		github.workflowState = "disabled_manually";
-		expect(await quick({ workflow: "docs.yml", ref: "main", dryRun: true })).toContain(
-			"is disabled_manually",
-		);
+		expect(
+			await quick({ workflow: "docs.yml", ref: "main", dryRun: true }),
+		).toContain("is disabled_manually");
 	});
 
 	it("finds the run by its run-name input when GitHub doesn't say which it started, or says how to", async () => {
@@ -156,9 +183,9 @@ describe("github workflow blocks", () => {
 			"Name an input the workflow puts in its run-name",
 		);
 		requests = [];
-		expect(await quick({ workflow: "docs.yml", ref: "main", runNameInput: "id" })).toBe(
-			"succeeded",
-		);
+		expect(
+			await quick({ workflow: "docs.yml", ref: "main", runNameInput: "id" }),
+		).toBe("succeeded");
 		expect(posts()[0]?.body).toMatchObject({
 			inputs: { id: expect.stringMatching(/^charlotte-/) },
 		});
@@ -168,7 +195,12 @@ describe("github workflow blocks", () => {
 describe("charlotte-github run-workflow, as a deploy command", () => {
 	it("fills {tag} from the deploy and records the deploy once the run succeeds", async () => {
 		github.states = [{ status: "completed", conclusion: "success" }];
-		for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_API_URL"])
+		for (const name of [
+			"GH_TOKEN",
+			"GITHUB_TOKEN",
+			"GITHUB_REPOSITORY",
+			"GITHUB_API_URL",
+		])
 			saved[name] = process.env[name];
 		delete process.env.GITHUB_TOKEN;
 		Object.assign(process.env, {
@@ -183,7 +215,14 @@ describe("charlotte-github run-workflow, as a deploy command", () => {
 			mkdirSync(dirname(join(dir, file)), { recursive: true });
 			writeFileSync(join(dir, file), text);
 		};
-		execFileSync("git", ["init", "-q", "--bare", "-b", "main", join(root, "remote.git")]);
+		execFileSync("git", [
+			"init",
+			"-q",
+			"--bare",
+			"-b",
+			"main",
+			join(root, "remote.git"),
+		]);
 		mkdirSync(dir);
 		git("init", "-q", "-b", "main");
 		git("config", "user.email", "test@example.com");
@@ -249,14 +288,23 @@ describe("charlotte-github run-workflow, as a deploy command", () => {
 				),
 			),
 		);
-		expect(Exit.isSuccess(exit) ? "ok" : String(Cause.squash(exit.cause))).toBe("ok");
+		expect(Exit.isSuccess(exit) ? "ok" : String(Cause.squash(exit.cause))).toBe(
+			"ok",
+		);
 		expect(posts()[0]?.body).toEqual({
 			ref: "main",
 			inputs: { ref: "v1.2.0" },
 			return_run_details: true,
 		});
-		expect(git("--git-dir", join(root, "remote.git"), "log", "-1", "--format=%s", "main")).toBe(
-			"deploy: site 1.2.0 to production (docs)",
-		);
+		expect(
+			git(
+				"--git-dir",
+				join(root, "remote.git"),
+				"log",
+				"-1",
+				"--format=%s",
+				"main",
+			),
+		).toBe("deploy: site 1.2.0 to production (docs)");
 	}, 30_000);
 });

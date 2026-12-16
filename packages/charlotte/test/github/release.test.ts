@@ -17,7 +17,8 @@ import { publishRelease } from "../../src/ops/publish";
 // GitHub's API is a local server that keeps each request.
 const CLI = resolve(import.meta.dirname, "../../src/github/cli.ts");
 const CHARLOTTE = resolve(import.meta.dirname, "../../src/cli.ts");
-let requests: { method: string; url: string; auth: string; body: unknown }[] = [];
+let requests: { method: string; url: string; auth: string; body: unknown }[] =
+	[];
 // Whether the fake GitHub has a release for the tag.
 let github = { releaseExists: false };
 let server: Server;
@@ -25,7 +26,8 @@ let api = "";
 let dir = "";
 const saved: Record<string, string | undefined> = {};
 
-const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+const git = (...args: string[]) =>
+	execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
 const write = (file: string, text: string) => {
 	mkdirSync(dirname(join(dir, file)), { recursive: true });
 	writeFileSync(join(dir, file), text);
@@ -52,18 +54,36 @@ beforeEach(async () => {
 				// As GitHub answers a GitHub Actions token, even one with contents: write.
 				return answer(200, {
 					full_name: "demo/lib",
-					permissions: { admin: false, maintain: false, push: false, triage: false, pull: false },
+					permissions: {
+						admin: false,
+						maintain: false,
+						push: false,
+						triage: false,
+						pull: false,
+					},
 				});
-			if (req.method === "GET" && req.url?.startsWith("/repos/demo/lib/releases/tags/"))
+			if (
+				req.method === "GET" &&
+				req.url?.startsWith("/repos/demo/lib/releases/tags/")
+			)
 				return github.releaseExists
-					? answer(200, { html_url: "https://github.example.com/demo/lib/releases/1" })
+					? answer(200, {
+							html_url: "https://github.example.com/demo/lib/releases/1",
+						})
 					: answer(404, { message: "Not Found" });
-			answer(201, { html_url: "https://github.example.com/demo/lib/releases/1" });
+			answer(201, {
+				html_url: "https://github.example.com/demo/lib/releases/1",
+			});
 		});
 	});
 	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 	api = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-	for (const name of ["GITHUB_TOKEN", "GH_TOKEN", "GITHUB_REPOSITORY", "GITHUB_API_URL"])
+	for (const name of [
+		"GITHUB_TOKEN",
+		"GH_TOKEN",
+		"GITHUB_REPOSITORY",
+		"GITHUB_API_URL",
+	])
 		saved[name] = process.env[name];
 	delete process.env.GITHUB_TOKEN;
 	Object.assign(process.env, {
@@ -99,7 +119,12 @@ describe("github building blocks", () => {
 				method: "POST",
 				url: "/repos/demo/lib/releases",
 				auth: "Bearer t",
-				body: { tag_name: "v1.0.0", name: "lib 1.0.0", body: "- A.", prerelease: false },
+				body: {
+					tag_name: "v1.0.0",
+					name: "lib 1.0.0",
+					body: "- A.",
+					prerelease: false,
+				},
 			},
 		]);
 	});
@@ -112,11 +137,13 @@ describe("github building blocks", () => {
 				(e: unknown) => String(e),
 			);
 		// The repository says push: false, as it does for an Actions token that can write.
-		expect(await rejection(checkRelease({ tag: "v1.0.0", settings }))).toBe("succeeded");
-		github = { releaseExists: true };
-		expect(await rejection(checkRelease({ tag: "v1.0.0", settings }))).toContain(
-			"demo/lib already has a release for v1.0.0",
+		expect(await rejection(checkRelease({ tag: "v1.0.0", settings }))).toBe(
+			"succeeded",
 		);
+		github = { releaseExists: true };
+		expect(
+			await rejection(checkRelease({ tag: "v1.0.0", settings })),
+		).toContain("demo/lib already has a release for v1.0.0");
 		expect(requests.map((r) => `${r.method} ${r.url}`)).toEqual([
 			"GET /repos/demo/lib",
 			"GET /repos/demo/lib/releases/tags/v1.0.0",
@@ -144,7 +171,10 @@ describe("github building blocks", () => {
 			}),
 		);
 		write("lib/package.json", '{ "version": "1.1.0-rc.1" }\n');
-		write("CHANGELOG.md", "# lib changelog\n\n## 1.1.0-rc.1 (2026-12-11)\n\n- Faster.\n");
+		write(
+			"CHANGELOG.md",
+			"# lib changelog\n\n## 1.1.0-rc.1 (2026-12-11)\n\n- Faster.\n",
+		);
 		git("add", "-A");
 		git("commit", "-q", "-m", "lib 1.1.0-rc.1");
 		const repo = gitRepoLayer(dir);
@@ -168,7 +198,12 @@ describe("github building blocks", () => {
 		requests = [];
 		expect(await release(false)).toBe("ok");
 		expect(requests.map((r) => r.body)).toEqual([
-			{ tag_name: "v1.1.0-rc.1", name: "lib 1.1.0-rc.1", body: "- Faster.", prerelease: true },
+			{
+				tag_name: "v1.1.0-rc.1",
+				name: "lib 1.1.0-rc.1",
+				body: "- Faster.",
+				prerelease: true,
+			},
 		]);
 	});
 
@@ -190,14 +225,21 @@ describe("github building blocks", () => {
 				}),
 			);
 		write("lib/package.json", '{ "version": "1.0.0" }\n');
-		write("CHANGELOG.md", "# lib changelog\n\n## 1.0.0 (2026-12-11)\n\n- First.\n");
+		write(
+			"CHANGELOG.md",
+			"# lib changelog\n\n## 1.0.0 (2026-12-11)\n\n- First.\n",
+		);
 		// Not execFileSync: the fake GitHub runs in this process and has to answer.
 		const dryRun = async () =>
 			(
-				await promisify(execFile)("bun", [CHARLOTTE, "release", "v1.0.0", "--dry-run"], {
-					cwd: dir,
-					encoding: "utf8",
-				})
+				await promisify(execFile)(
+					"bun",
+					[CHARLOTTE, "release", "v1.0.0", "--dry-run"],
+					{
+						cwd: dir,
+						encoding: "utf8",
+					},
+				)
 			).stdout;
 		config({});
 		expect(await dryRun()).toContain(`Dry run: would run bun ${CLI} release`);

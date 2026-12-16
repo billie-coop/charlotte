@@ -14,7 +14,11 @@ export const run = Effect.fnUntraced(function* (options: {
 	readonly args: readonly string[];
 	readonly cwd: string;
 	readonly env?: Record<string, string> | undefined;
-}): Effect.fn.Return<RunResult, PlatformError, ChildProcessSpawner.ChildProcessSpawner> {
+}): Effect.fn.Return<
+	RunResult,
+	PlatformError,
+	ChildProcessSpawner.ChildProcessSpawner
+> {
 	const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 	return yield* Effect.scoped(
 		Effect.gen(function* () {

@@ -20,7 +20,8 @@
 			(() => {
 				let theme = "dark";
 				try {
-					if (localStorage.getItem("billie-coop-theme") === "light") theme = "light";
+					if (localStorage.getItem("billie-coop-theme") === "light")
+						theme = "light";
 				} catch {
 					// Storage can be unavailable; dark remains the default.
 				}
@@ -32,7 +33,9 @@
 		</script>
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<title>charlotte: releases and deploys for every product in a monorepo</title>
+		<title>
+			charlotte: releases and deploys for every product in a monorepo
+		</title>
 		<meta
 			name="description"
 			content="charlotte versions, tags and deploys each product in a monorepo on its own version line, from change files, and keeps track of what's live."

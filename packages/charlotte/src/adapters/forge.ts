@@ -14,9 +14,10 @@ import { Repo } from "../ports/Repo";
  * `git@host:owner/repo.git`, `ssh://git@host/group/sub/repo`, `https://host/owner/repo.git`.
  */
 export const remoteWebUrl = (remoteUrl: string): string | undefined => {
-	const match = /^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?([^/:]+)(?::\d+)?[:/]([^:]+?)(?:\.git)?\/?$/.exec(
-		remoteUrl.trim(),
-	);
+	const match =
+		/^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?([^/:]+)(?::\d+)?[:/]([^:]+?)(?:\.git)?\/?$/.exec(
+			remoteUrl.trim(),
+		);
 	const [, host, path] = match ?? [];
 	return host && path?.includes("/") && !path.startsWith("/")
 		? `https://${host}/${path}`
@@ -34,7 +35,11 @@ export interface ForgeOptions {
 
 export const forgeLayer = (
 	options: ForgeOptions = {},
-): Layer.Layer<Forge, never, Repo | Deployer | FileSystem.FileSystem | Path.Path> =>
+): Layer.Layer<
+	Forge,
+	never,
+	Repo | Deployer | FileSystem.FileSystem | Path.Path
+> =>
 	Layer.effect(
 		Forge,
 		Effect.gen(function* () {
@@ -55,7 +60,15 @@ export const forgeLayer = (
 						)
 			).pipe(Effect.cached);
 			return Forge.of({
-				createRelease: ({ tag, title, notes, prerelease, product, version, dryRun }) =>
+				createRelease: ({
+					tag,
+					title,
+					notes,
+					prerelease,
+					product,
+					version,
+					dryRun,
+				}) =>
 					Effect.gen(function* () {
 						const command = options.releaseCommand;
 						if (command === undefined) return false;

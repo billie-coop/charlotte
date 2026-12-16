@@ -46,10 +46,15 @@ export type Decision =
 			readonly used: readonly ChangeFile[];
 	  };
 
-export const changesFor = (changes: readonly ChangeFile[], id: string): ChangeFile[] =>
-	changes.filter((c) => c.products.has(id));
+export const changesFor = (
+	changes: readonly ChangeFile[],
+	id: string,
+): ChangeFile[] => changes.filter((c) => c.products.has(id));
 
-export const pendingBump = (changes: readonly ChangeFile[], id: string): Bump | undefined =>
+export const pendingBump = (
+	changes: readonly ChangeFile[],
+	id: string,
+): Bump | undefined =>
 	changes.reduce<Bump | undefined>((acc, c) => {
 		const kind = c.products.get(id);
 		return kind === undefined || kind === "none" ? acc : maxBump(acc, kind);
@@ -63,7 +68,9 @@ export const unmetConditions = (
 	conditions: readonly ConditionOutcome[],
 	bump: Bump | undefined,
 ): Extract<ConditionOutcome, { _tag: "Met" }>[] =>
-	conditions.flatMap((c) => (c._tag === "Met" && isBelow(bump, c.bump) ? [c] : []));
+	conditions.flatMap((c) =>
+		c._tag === "Met" && isBelow(bump, c.bump) ? [c] : [],
+	);
 
 export const decideRelease = (options: {
 	readonly id: string;
@@ -79,23 +86,34 @@ export const decideRelease = (options: {
 	if (!current)
 		return {
 			_tag: "Refused",
-			reasons: [`current version "${options.currentVersion}" is not a SemVer version`],
+			reasons: [
+				`current version "${options.currentVersion}" is not a SemVer version`,
+			],
 		};
 	const used = changesFor(options.changes, id);
 	const bump = pendingBump(used, id);
-	if (!bump) return { _tag: "Nothing", reason: `no pending change files with a bump for ${id}` };
-	const before = (product.releaseAfter ?? []).filter((dep) => pendingBump(options.changes, dep));
+	if (!bump)
+		return {
+			_tag: "Nothing",
+			reason: `no pending change files with a bump for ${id}`,
+		};
+	const before = (product.releaseAfter ?? []).filter((dep) =>
+		pendingBump(options.changes, dep),
+	);
 	if (before.length > 0)
 		return {
 			_tag: "Refused",
 			reasons: before.map(
-				(dep) => `release ${dep} first: it has pending change files (releaseAfter)`,
+				(dep) =>
+					`release ${dep} first: it has pending change files (releaseAfter)`,
 			),
 		};
 	if (bump === "major" && !options.allowMajor)
 		return {
 			_tag: "Refused",
-			reasons: ["a change file asks for a major release; confirm it with --major"],
+			reasons: [
+				"a change file asks for a major release; confirm it with --major",
+			],
 		};
 	const minimum = product.minimumBump;
 	if (minimum !== undefined && isBelow(bump, minimum))
@@ -107,7 +125,10 @@ export const decideRelease = (options: {
 		};
 	const unmet = unmetConditions(options.conditions, bump);
 	if (unmet.length > 0) {
-		const needed = unmet.reduce<Bump>((acc, c) => maxBump(acc, c.bump) ?? acc, bump);
+		const needed = unmet.reduce<Bump>(
+			(acc, c) => maxBump(acc, c.bump) ?? acc,
+			bump,
+		);
 		return {
 			_tag: "Refused",
 			reasons: [
@@ -181,13 +202,19 @@ export const checkBranch = (input: CheckInput): CheckResult => {
 		}
 	}
 
-	const productFiles = input.changedFiles.filter((f) => !f.startsWith(`${input.changesDir}/`));
+	const productFiles = input.changedFiles.filter(
+		(f) => !f.startsWith(`${input.changesDir}/`),
+	);
 	const touched = Object.entries(products)
 		.filter(([id, product]) =>
-			productFiles.some((f) => matchesProduct(f, product) && !input.ignored?.get(id)?.has(f)),
+			productFiles.some(
+				(f) => matchesProduct(f, product) && !input.ignored?.get(id)?.has(f),
+			),
 		)
 		.map(([id]) => id);
-	const touchedNotes = valid.filter((c) => input.touchedChangeFiles.includes(c.name));
+	const touchedNotes = valid.filter((c) =>
+		input.touchedChangeFiles.includes(c.name),
+	);
 	for (const id of touched) {
 		if (products[id]?.changeFiles === "optional") continue;
 		if (!touchedNotes.some((c) => c.products.has(id)))
@@ -201,7 +228,8 @@ export const checkBranch = (input: CheckInput): CheckResult => {
 		for (const c of unmetConditions(conditions, bump)) {
 			// Nothing is pending and this branch leaves the product alone, or nothing
 			// is known to have changed: only a release that's too small is at risk.
-			if (bump === undefined && (!c.baseline || !touched.includes(id))) continue;
+			if (bump === undefined && (!c.baseline || !touched.includes(id)))
+				continue;
 			problems.push(
 				`${id} needs a pending ${c.bump} change file: ${c.reasons[0] ?? c.name}`,
 				...c.reasons.slice(1),
@@ -211,7 +239,8 @@ export const checkBranch = (input: CheckInput): CheckResult => {
 	return { problems, touched };
 };
 
-const matchesProduct = (file: string, product: Product): boolean => matchesAny(file, product.paths);
+const matchesProduct = (file: string, product: Product): boolean =>
+	matchesAny(file, product.paths);
 
 const prereleaseProblems = (id: string, product: Product): string[] => {
 	const prerelease = product.prerelease;
@@ -245,15 +274,22 @@ export const releaseConfigProblems = (config: CharlotteConfig): string[] => {
 	for (const [id, product] of Object.entries(config.products)) {
 		const [first] = product.versionFiles;
 		if (first && isDerived(first))
-			problems.push(`${id}: the first version file holds the version, so it can’t have a value`);
+			problems.push(
+				`${id}: the first version file holds the version, so it can’t have a value`,
+			);
 		for (const file of product.versionFiles) {
 			if (file.format !== "json") continue;
 			if (file.value === undefined) {
 				if (file.inputs !== undefined || file.increasing !== undefined)
-					problems.push(`${id} ${file.file}: inputs and increasing go with a value`);
+					problems.push(
+						`${id} ${file.file}: inputs and increasing go with a value`,
+					);
 				continue;
 			}
-			const known = [...VERSION_PLACEHOLDERS, ...Object.keys(file.inputs ?? {})];
+			const known = [
+				...VERSION_PLACEHOLDERS,
+				...Object.keys(file.inputs ?? {}),
+			];
 			for (const name of placeholdersOf(file.value))
 				if (!known.includes(name))
 					problems.push(
@@ -265,7 +301,9 @@ export const releaseConfigProblems = (config: CharlotteConfig): string[] => {
 		problems.push(...prereleaseProblems(id, product));
 		for (const dep of product.releaseAfter ?? [])
 			if (dep === id || !config.products[dep])
-				problems.push(`${id}: releaseAfter names "${dep}", which is not another product`);
+				problems.push(
+					`${id}: releaseAfter names "${dep}", which is not another product`,
+				);
 		const names = new Set<string>();
 		for (const condition of product.bumpConditions ?? []) {
 			if (!/^[a-z0-9][a-z0-9-]*$/.test(condition.name))
@@ -273,7 +311,9 @@ export const releaseConfigProblems = (config: CharlotteConfig): string[] => {
 					`${id}: bump condition "${condition.name}" must be lowercase letters, digits and dashes`,
 				);
 			if (names.has(condition.name))
-				problems.push(`${id}: two bump conditions are named "${condition.name}"`);
+				problems.push(
+					`${id}: two bump conditions are named "${condition.name}"`,
+				);
 			names.add(condition.name);
 		}
 	}

@@ -24,7 +24,9 @@ const config = {
 			versionFiles: [{ file: "apps/site/package.json", format: "json" }],
 			changelog: "apps/site/CHANGELOG.md",
 			bumpConditions: [{ name: "native", bump: "minor", exitCode: ["false"] }],
-			deploy: { site: { staging: command, production: { ...command, from: "ci" } } },
+			deploy: {
+				site: { staging: command, production: { ...command, from: "ci" } },
+			},
 		},
 		lib: {
 			labels: ["brewing"],
@@ -56,7 +58,8 @@ const record = {
 };
 
 let dir = "";
-const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+const git = (...args: string[]) =>
+	execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
 const write = (path: string, text: string) => {
 	mkdirSync(dirname(join(dir, path)), { recursive: true });
 	writeFileSync(join(dir, path), text);
@@ -104,7 +107,10 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("dashSnapshot", () => {
 	it("reads versions, pending change files, deploy targets and what is live", async () => {
-		write(".charlotte/changes/a.md", "---\nsite: minor\nlib: none\n---\nA new page.\n");
+		write(
+			".charlotte/changes/a.md",
+			"---\nsite: minor\nlib: none\n---\nA new page.\n",
+		);
 		const { products, labels, environments: columns } = await snapshot();
 		expect(labels).toEqual(["launched", "web", "brewing"]);
 		expect(columns).toEqual([
@@ -124,7 +130,11 @@ describe("dashSnapshot", () => {
 				{
 					name: "site",
 					deploys: [
-						{ environment: "staging", from: "anywhere", ref: { _tag: "NoDeploy" } },
+						{
+							environment: "staging",
+							from: "anywhere",
+							ref: { _tag: "NoDeploy" },
+						},
 						{ environment: "production", from: "ci", live: record },
 					],
 				},
@@ -136,7 +146,13 @@ describe("dashSnapshot", () => {
 			targets: [
 				{
 					name: "docs",
-					deploys: [{ environment: "staging", from: "anywhere", ref: { _tag: "NoDeploy" } }],
+					deploys: [
+						{
+							environment: "staging",
+							from: "anywhere",
+							ref: { _tag: "NoDeploy" },
+						},
+					],
 					dependsOn: ["site ≥ 1.0.0"],
 				},
 				{
@@ -146,7 +162,13 @@ describe("dashSnapshot", () => {
 				},
 				{
 					name: "functions",
-					deploys: [{ environment: "staging", from: "anywhere", ref: { _tag: "NoDeploy" } }],
+					deploys: [
+						{
+							environment: "staging",
+							from: "anywhere",
+							ref: { _tag: "NoDeploy" },
+						},
+					],
 					dependsOn: ["migrations"],
 				},
 			],
@@ -174,10 +196,16 @@ describe("dashSnapshot", () => {
 		commitAll("merged");
 		const merged = git("rev-parse", "HEAD");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		write(".charlotte/changes/branch.md", "---\nsite: patch\n---\nOn a branch.\n");
+		write(
+			".charlotte/changes/branch.md",
+			"---\nsite: patch\n---\nOn a branch.\n",
+		);
 		commitAll("branch");
 		const onBranch = git("rev-parse", "HEAD");
-		write(".charlotte/changes/local.md", "---\nsite: patch\n---\nNot committed.\n");
+		write(
+			".charlotte/changes/local.md",
+			"---\nsite: patch\n---\nNot committed.\n",
+		);
 		const { products } = await snapshot();
 		expect(products[0]?.pending).toEqual([
 			{
@@ -214,7 +242,9 @@ describe("dashSnapshot", () => {
 			branches: ["main"],
 			behind: 1,
 		});
-		expect(products[1]?.targets[0]?.deploys[0]?.ref).toEqual({ _tag: "NoDeploy" });
+		expect(products[1]?.targets[0]?.deploys[0]?.ref).toEqual({
+			_tag: "NoDeploy",
+		});
 	});
 
 	it("reports a product it cannot read without failing the rest", async () => {
@@ -223,7 +253,9 @@ describe("dashSnapshot", () => {
 		const { products, invalidChanges } = await snapshot();
 		expect(products[0]?.version).toBe("1.2.0");
 		expect(products[1]?.version).toBeUndefined();
-		expect(products[1]?.problems.join("\n")).toContain("version files disagree");
+		expect(products[1]?.problems.join("\n")).toContain(
+			"version files disagree",
+		);
 		expect(invalidChanges).toEqual([
 			{ name: "broken.md", reason: "has no front matter between --- lines" },
 		]);

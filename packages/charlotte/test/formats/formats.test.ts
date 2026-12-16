@@ -35,7 +35,9 @@ describe("expo-app", () => {
 	it("writes the app version and nothing else", () => {
 		const next = expo.write(appJson, "1.21.0");
 		expect(expo.read(next)).toBe("1.21.0");
-		expect(next).toBe(appJson.replace('"version": "1.20.0"', '"version": "1.21.0"'));
+		expect(next).toBe(
+			appJson.replace('"version": "1.20.0"', '"version": "1.21.0"'),
+		);
 	});
 });
 
@@ -50,7 +52,9 @@ describe("derived fields", () => {
 		expect(JSON.parse(next).expo.ios.buildNumber).toBe("580012100");
 	});
 	it("refuses text where a number is", () => {
-		expect(() => writeJsonKey(appJson, "expo.android.versionCode", "1.2")).toThrow("number");
+		expect(() =>
+			writeJsonKey(appJson, "expo.android.versionCode", "1.2"),
+		).toThrow("number");
 	});
 });
 
@@ -79,16 +83,23 @@ FetchContent_Declare(juce VERSION 8.0.0)
 	});
 	it("refuses a file with no project version, or two", () => {
 		expect(() => format.read("project(Demo)\n")).toThrow("no project");
-		expect(() => format.read("project(A VERSION 1.0.0)\nproject(B VERSION 2.0.0)\n")).toThrow(
-			"more than one",
-		);
+		expect(() =>
+			format.read("project(A VERSION 1.0.0)\nproject(B VERSION 2.0.0)\n"),
+		).toThrow("more than one");
 	});
 });
 
 describe("json", () => {
 	it("writes a nested key", () => {
-		const format = formatFor({ file: "x.json", format: "json", key: "meta.version" });
-		const next = format.write('{\n\t"meta": { "version": "0.1.0" }\n}\n', "0.2.0");
+		const format = formatFor({
+			file: "x.json",
+			format: "json",
+			key: "meta.version",
+		});
+		const next = format.write(
+			'{\n\t"meta": { "version": "0.1.0" }\n}\n',
+			"0.2.0",
+		);
 		expect(next).toBe('{\n\t"meta": {\n\t\t"version": "0.2.0"\n\t}\n}\n');
 	});
 });
@@ -103,7 +114,11 @@ describe("selfCheck", () => {
 		increasing: true,
 	};
 	it("passes a correct release", () => {
-		const after = writeJsonKey(expo.write(appJson, "1.21.0"), build.key, "580012100");
+		const after = writeJsonKey(
+			expo.write(appJson, "1.21.0"),
+			build.key,
+			"580012100",
+		);
 		expect(
 			selfCheck({
 				files: [

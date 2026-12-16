@@ -10,7 +10,13 @@ import { Effect, FileSystem, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import pkg from "../../package.json" with { type: "json" };
 import { fail, reportFailure } from "../kit/kit";
-import { checkRelease, createRelease, fillTemplate, githubSettings, runWorkflow } from "./blocks";
+import {
+	checkRelease,
+	createRelease,
+	fillTemplate,
+	githubSettings,
+	runWorkflow,
+} from "./blocks";
 
 const releaseCommand = Command.make("release", {}, () =>
 	Effect.gen(function* () {
@@ -27,7 +33,9 @@ const releaseCommand = Command.make("release", {}, () =>
 		const title = env.CHARLOTTE_TITLE || tag;
 		if (env.CHARLOTTE_DRY_RUN === "1") {
 			yield* checkRelease({ tag });
-			console.log(`Would publish ${title} at ${tag}; the token, repository and tag check out`);
+			console.log(
+				`Would publish ${title} at ${tag}; the token, repository and tag check out`,
+			);
 			return;
 		}
 		const url = yield* createRelease({
@@ -77,7 +85,8 @@ const runWorkflowCommand = Command.make(
 	(o) =>
 		Effect.gen(function* () {
 			const env = process.env;
-			const set = (v: string | undefined) => (v === undefined || v === "" ? undefined : v);
+			const set = (v: string | undefined) =>
+				v === undefined || v === "" ? undefined : v;
 			const values = {
 				tag: set(env.CHARLOTTE_TAG),
 				version: set(env.CHARLOTTE_VERSION),
@@ -90,7 +99,9 @@ const runWorkflowCommand = Command.make(
 			const inputs: Record<string, string> = {};
 			for (const [name, value] of Object.entries(o.input))
 				inputs[name] = yield* fillTemplate(value, values);
-			const ref = Option.isSome(o.ref) ? yield* fillTemplate(o.ref.value, values) : undefined;
+			const ref = Option.isSome(o.ref)
+				? yield* fillTemplate(o.ref.value, values)
+				: undefined;
 			yield* runWorkflow({
 				workflow: o.workflow,
 				ref,

@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { DashProduct, DashSnapshot } from "../../src/ops/dash";
-import { renderDashBody, renderDashError, renderDashPage } from "../../src/ops/dashView";
+import {
+	renderDashBody,
+	renderDashError,
+	renderDashPage,
+} from "../../src/ops/dashView";
 
-const product = (overrides: Partial<DashProduct> & Pick<DashProduct, "id">): DashProduct => ({
+const product = (
+	overrides: Partial<DashProduct> & Pick<DashProduct, "id">,
+): DashProduct => ({
 	name: overrides.id,
 	labels: [],
 	version: "1.0.0",
@@ -136,20 +142,29 @@ const db = product({
 		},
 		{
 			name: "email-templates",
-			deploys: [{ environment: "staging", from: "anywhere", ref: { _tag: "NoDeploy" } }],
+			deploys: [
+				{ environment: "staging", from: "anywhere", ref: { _tag: "NoDeploy" } },
+			],
 			dependsOn: [],
 		},
 	],
 });
 
 const needs = (...ids: string[]) =>
-	ids.map((id) => ({ product: id, deploys: [{ from: "site" }], releaseAfter: false }));
+	ids.map((id) => ({
+		product: id,
+		deploys: [{ from: "site" }],
+		releaseAfter: false,
+	}));
 
 /** In Demo, site needs db; app needs db and site. lib is ungrouped. */
 const linked: DashSnapshot = {
 	...snapshot,
 	products: [
-		{ ...(snapshot.products[0] ?? product({ id: "site" })), needs: needs("db") },
+		{
+			...(snapshot.products[0] ?? product({ id: "site" })),
+			needs: needs("db"),
+		},
 		snapshot.products[1] ?? product({ id: "lib" }),
 		{ ...db, group: "Demo" },
 		product({
@@ -168,7 +183,8 @@ const cell = (html: string, id: string, column: string) => {
 	const index = [...document.querySelectorAll("thead th")].findIndex(
 		(th) => th.textContent === column,
 	);
-	return document.querySelector(`tr.product[data-id="${id}"]`)?.children[index]?.innerHTML;
+	return document.querySelector(`tr.product[data-id="${id}"]`)?.children[index]
+		?.innerHTML;
 };
 
 describe("renderDashBody", () => {
@@ -191,7 +207,9 @@ describe("renderDashBody", () => {
 			html.indexOf('<th colspan="7">Other</th>'),
 		);
 		expect(html.match(/<tr class="product"/g)).toHaveLength(2);
-		expect(html).toContain('<span class="label">launched</span> <span class="label">web</span>');
+		expect(html).toContain(
+			'<span class="label">launched</span> <span class="label">web</span>',
+		);
 	});
 
 	it("links a change file to the commit that added it", () => {
@@ -207,14 +225,19 @@ describe("renderDashBody", () => {
 		expect(html).toContain(
 			'<code>abcdef1</code> <span class="branch">feature</span> <span class="warn">−2</span>',
 		);
-		expect(html).toContain('1.0.0 <span class="dim"><time datetime="2026-12-01T10:00:00.000Z"');
+		expect(html).toContain(
+			'1.0.0 <span class="dim"><time datetime="2026-12-01T10:00:00.000Z"',
+		);
 		expect(html).toContain('href="https://ci.example/runs/1"');
 		expect(html).toContain('<tr class="detail" data-for="site"');
 		expect(html).toContain('<p class="bad">versions disagree</p>');
 	});
 
 	it("shows the newest of a product's staging targets in its row, named, and every target in its details", () => {
-		const html = renderDashBody({ ...snapshot, products: [...snapshot.products, db] });
+		const html = renderDashBody({
+			...snapshot,
+			products: [...snapshot.products, db],
+		});
 		expect(cell(html, "db", "Staging")).toBe(
 			'<span class="dim">functions</span> <code>2222222</code> <span class="dim">main</span>',
 		);
@@ -266,7 +289,9 @@ describe("renderDashBody", () => {
 		expect(html).toContain(
 			"<thead><tr><th>Product</th><th>Version</th><th>Pending</th><th>Next</th><th>Dev</th><th>Staging</th><th>Production</th><th>Deploys</th></tr></thead>",
 		);
-		expect(cell(html, "app", "Dev")).toBe('<code>4444444</code> <span class="dim">main</span>');
+		expect(cell(html, "app", "Dev")).toBe(
+			'<code>4444444</code> <span class="dim">main</span>',
+		);
 		expect(cell(html, "app", "Staging")).toBe("");
 		expect(cell(html, "app", "Production")).toBe('<span class="dim">—</span>');
 		expect(html).toContain(
@@ -280,11 +305,9 @@ describe("the nested rows", () => {
 
 	it("puts each group in a row, its products below by what they need, all hidden", () => {
 		document.body.innerHTML = html;
-		const rows = [...document.querySelectorAll<HTMLElement>("tr.nest")].map((r) => [
-			r.dataset.path,
-			r.dataset.parent,
-			r.hidden,
-		]);
+		const rows = [...document.querySelectorAll<HTMLElement>("tr.nest")].map(
+			(r) => [r.dataset.path, r.dataset.parent, r.hidden],
+		);
 		expect(rows).toEqual([
 			["g0", undefined, false],
 			["g0>db", "g0", true],
@@ -293,16 +316,23 @@ describe("the nested rows", () => {
 			["g1", undefined, false],
 			["g1>lib", "g1", true],
 		]);
-		expect(document.querySelector('tr.nest[data-path="g0"]')?.textContent).toBe("Demo 3");
-		expect(document.querySelector('tr.nest[data-path="g0>db"] [data-toggle]')).not.toBeNull();
-		expect(document.querySelector('tr.nest[data-path="g1>lib"] [data-toggle]')).toBeNull();
+		expect(document.querySelector('tr.nest[data-path="g0"]')?.textContent).toBe(
+			"Demo 3",
+		);
+		expect(
+			document.querySelector('tr.nest[data-path="g0>db"] [data-toggle]'),
+		).not.toBeNull();
+		expect(
+			document.querySelector('tr.nest[data-path="g1>lib"] [data-toggle]'),
+		).toBeNull();
 	});
 
 	it("names what a product also needs beside the product it's under", () => {
 		document.body.innerHTML = html;
-		expect(document.querySelector('tr.nest[data-path="g0>db>site>app"] td')?.textContent).toBe(
-			"App i brewing also needs db",
-		);
+		expect(
+			document.querySelector('tr.nest[data-path="g0>db>site>app"] td')
+				?.textContent,
+		).toBe("App i brewing also needs db");
 	});
 
 	it("offers the three views", () => {
@@ -315,7 +345,10 @@ describe("the nested rows", () => {
 
 describe("the page", () => {
 	it("wraps a body and listens for updates", () => {
-		const page = renderDashPage({ title: "charlotte", body: renderDashError("bad <json>") });
+		const page = renderDashPage({
+			title: "charlotte",
+			body: renderDashError("bad <json>"),
+		});
 		expect(page).toMatch(/^<!DOCTYPE html>/);
 		expect(page).toContain("bad &lt;json&gt;");
 		expect(page).toContain("new EventSource('events')");
@@ -337,7 +370,9 @@ describe("the filters", () => {
 		history.replaceState(null, "", url);
 		const body = renderDashBody(from);
 		const script =
-			renderDashPage({ title: "charlotte", body }).match(/<script>([\s\S]*)<\/script>/)?.[1] ?? "";
+			renderDashPage({ title: "charlotte", body }).match(
+				/<script>([\s\S]*)<\/script>/,
+			)?.[1] ?? "";
 		document.body.innerHTML = `<span id="live"></span><main id="body">${body}</main>`;
 		new Function(script)();
 	};
@@ -346,7 +381,9 @@ describe("the filters", () => {
 			(r) => r.dataset.id,
 		);
 	const on = () =>
-		[...document.querySelectorAll<HTMLElement>("[data-filter].on")].map((b) => b.dataset.filter);
+		[...document.querySelectorAll<HTMLElement>("[data-filter].on")].map(
+			(b) => b.dataset.filter,
+		);
 	const click = (label: string) =>
 		document.querySelector<HTMLElement>(`[data-filter="${label}"]`)?.click();
 
@@ -394,12 +431,17 @@ describe("the filters", () => {
 	});
 
 	const nested = () =>
-		[...document.querySelectorAll<HTMLElement>("tr.nest:not([hidden])")].map((r) => r.dataset.path);
+		[...document.querySelectorAll<HTMLElement>("tr.nest:not([hidden])")].map(
+			(r) => r.dataset.path,
+		);
 	const view = (name: string) =>
 		document.querySelector<HTMLElement>(`button[data-view="${name}"]`)?.click();
 	const toggle = (path: string) =>
-		document.querySelector<HTMLElement>(`tr[data-path="${path}"] [data-toggle]`)?.click();
-	const row = (path: string) => document.querySelector<HTMLElement>(`tr[data-path="${path}"] td`);
+		document
+			.querySelector<HTMLElement>(`tr[data-path="${path}"] [data-toggle]`)
+			?.click();
+	const row = (path: string) =>
+		document.querySelector<HTMLElement>(`tr[data-path="${path}"] td`);
 	const main = () => document.getElementById("body");
 
 	it("switches views and keeps the view in the URL beside the labels", () => {
@@ -407,15 +449,21 @@ describe("the filters", () => {
 		expect(main()?.dataset.view).toBe("");
 		view("graph");
 		expect(location.search).toBe("?labels=web&view=graph");
-		expect(document.querySelector<HTMLElement>("table.flat")?.hidden).toBe(true);
+		expect(document.querySelector<HTMLElement>("table.flat")?.hidden).toBe(
+			true,
+		);
 		expect(document.querySelector<HTMLElement>(".graph")?.hidden).toBe(false);
 		view("nested");
 		expect(location.search).toBe("?labels=web&view=nested");
-		expect(document.querySelector<HTMLElement>("table.nested")?.hidden).toBe(false);
+		expect(document.querySelector<HTMLElement>("table.nested")?.hidden).toBe(
+			false,
+		);
 		expect(document.querySelector<HTMLElement>(".graph")?.hidden).toBe(true);
 		view("");
 		expect(location.search).toBe("?labels=web");
-		expect(document.querySelector<HTMLElement>("table.nested")?.hidden).toBe(true);
+		expect(document.querySelector<HTMLElement>("table.nested")?.hidden).toBe(
+			true,
+		);
 	});
 
 	it("opens a group, then a product, one level at a time, on a click anywhere in its row; the info button opens its details", () => {
@@ -426,20 +474,36 @@ describe("the filters", () => {
 		row("g0>db")?.click();
 		expect(nested()).toEqual(["g0", "g0>db", "g0>db>site", "g1"]);
 		const detail = () =>
-			document.querySelector<HTMLElement>('tr.detail[data-path="g0>db>site"]')?.hidden;
+			document.querySelector<HTMLElement>('tr.detail[data-path="g0>db>site"]')
+				?.hidden;
 		expect(detail()).toBe(true);
-		document.querySelector<HTMLElement>('tr[data-path="g0>db>site"] [data-info]')?.click();
+		document
+			.querySelector<HTMLElement>('tr[data-path="g0>db>site"] [data-info]')
+			?.click();
 		expect(detail()).toBe(false);
 		expect(nested()).toEqual(["g0", "g0>db", "g0>db>site", "g1"]);
 		row("g0>db>site")?.click();
-		expect(nested()).toEqual(["g0", "g0>db", "g0>db>site", "g0>db>site>app", "g1"]);
+		expect(nested()).toEqual([
+			"g0",
+			"g0>db",
+			"g0>db>site",
+			"g0>db>site>app",
+			"g1",
+		]);
 		row("g0>db>site>app")?.click();
-		expect(nested()).toEqual(["g0", "g0>db", "g0>db>site", "g0>db>site>app", "g1"]);
+		expect(nested()).toEqual([
+			"g0",
+			"g0>db",
+			"g0>db>site",
+			"g0>db>site>app",
+			"g1",
+		]);
 		document.querySelector<HTMLElement>('tr[data-path="g0"] th')?.click();
 		expect(nested()).toEqual(["g0", "g1"]);
-		expect(document.querySelector<HTMLElement>('tr.detail[data-path="g0>db>site"]')?.hidden).toBe(
-			true,
-		);
+		expect(
+			document.querySelector<HTMLElement>('tr.detail[data-path="g0>db>site"]')
+				?.hidden,
+		).toBe(true);
 	});
 
 	it("keeps a filtered-in product's parents, dimmed, and what is open through a live update", () => {
@@ -448,18 +512,33 @@ describe("the filters", () => {
 		toggle("g0>db");
 		toggle("g0>db>site");
 		click("brewing");
-		expect(nested()).toEqual(["g0", "g0>db", "g0>db>site", "g0>db>site>app", "g1"]);
+		expect(nested()).toEqual([
+			"g0",
+			"g0>db",
+			"g0>db>site",
+			"g0>db>site>app",
+			"g1",
+		]);
 		expect(
-			[...document.querySelectorAll<HTMLElement>("tr.nest.context")].map((r) => r.dataset.path),
+			[...document.querySelectorAll<HTMLElement>("tr.nest.context")].map(
+				(r) => r.dataset.path,
+			),
 		).toEqual(["g0>db", "g0>db>site"]);
 		click("");
 		updates?.({ data: JSON.stringify(renderDashBody(linked)) });
-		expect(nested()).toEqual(["g0", "g0>db", "g0>db>site", "g0>db>site>app", "g1"]);
+		expect(nested()).toEqual([
+			"g0",
+			"g0>db",
+			"g0>db>site",
+			"g0>db>site>app",
+			"g1",
+		]);
 	});
 
 	it("hides graph nodes and their edges with their labels, and opens a node in the nested view", () => {
 		load("/?labels=brewing&view=graph", linked);
-		const hidden = (selector: string) => document.querySelector(selector)?.hasAttribute("hidden");
+		const hidden = (selector: string) =>
+			document.querySelector(selector)?.hasAttribute("hidden");
 		expect(hidden('.graph .node[data-id="site"]')).toBe(true);
 		expect(hidden('.graph .node[data-id="app"]')).toBe(false);
 		expect(hidden('.graph .edge[data-to="app"]')).toBe(true);

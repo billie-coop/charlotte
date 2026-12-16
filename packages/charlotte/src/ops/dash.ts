@@ -14,14 +14,23 @@ import {
 	stepOf,
 } from "../config";
 import type { ChangeFile, ChangeKind } from "../core/changes";
-import { type Need, productLinks, type SharedPaths } from "../core/dependencies";
+import {
+	type Need,
+	productLinks,
+	type SharedPaths,
+} from "../core/dependencies";
 import { DeployFile, type DeployRecord, settingsFor } from "../core/deploy";
 import { decideRelease } from "../core/policy";
 import { BUMPS } from "../core/semver";
 import { FileError } from "../errors";
 import { Forge } from "../ports/Forge";
 import { Repo } from "../ports/Repo";
-import { type NextRelease, type RefStatus, refsByTarget, type TargetRef } from "./inspect";
+import {
+	type NextRelease,
+	type RefStatus,
+	refsByTarget,
+	type TargetRef,
+} from "./inspect";
 import { readCurrentVersion } from "./version";
 import { loadConfig, readChanges, readFileIfExists } from "./workspace";
 
@@ -82,12 +91,17 @@ export interface DashSnapshot {
 	readonly products: readonly DashProduct[];
 	/** Every label, in the order products first use them. */
 	readonly labels: readonly string[];
-	readonly invalidChanges: readonly { readonly name: string; readonly reason: string }[];
+	readonly invalidChanges: readonly {
+		readonly name: string;
+		readonly reason: string;
+	}[];
 	readonly remote: string;
 	readonly branch: string;
 }
 
-const decodeDeployFile = Schema.decodeUnknownEffect(Schema.fromJsonString(DeployFile));
+const decodeDeployFile = Schema.decodeUnknownEffect(
+	Schema.fromJsonString(DeployFile),
+);
 
 const readDeployRecords = Effect.fnUntraced(function* (id: string) {
 	const path = deployRecordPath(id);
@@ -101,7 +115,9 @@ const readDeployRecords = Effect.fnUntraced(function* (id: string) {
 /** Bump conditions are never run here, so a release below one's bump is only a maybe. */
 const unchecked = (product: Product, next: NextRelease): boolean =>
 	next._tag === "Release" &&
-	(product.bumpConditions ?? []).some((c) => BUMPS.indexOf(next.bump) < BUMPS.indexOf(c.bump));
+	(product.bumpConditions ?? []).some(
+		(c) => BUMPS.indexOf(next.bump) < BUMPS.indexOf(c.bump),
+	);
 
 const describe = (
 	e: { readonly message: string } & (
@@ -129,7 +145,11 @@ const nextRelease = (options: {
 	});
 	switch (decision._tag) {
 		case "Release":
-			return { _tag: "Release", version: decision.version, bump: decision.bump };
+			return {
+				_tag: "Release",
+				version: decision.version,
+				bump: decision.bump,
+			};
 		case "Refused":
 			return { _tag: "Refused", reason: decision.reasons[0] ?? "" };
 		case "Nothing":
@@ -185,8 +205,13 @@ const changeOrigins = Effect.fnUntraced(function* (options: {
 	// A change file this branch added isn't on the main branch yet.
 	const onHead = options.names.every((n) => onMain.has(path(n)))
 		? new Map<string, string>()
-		: yield* repo.addedIn({ ref: "HEAD", dir: CHANGES_DIR }).pipe(Effect.catch(none));
-	const origins = new Map<string, { readonly commit: string; readonly url?: string }>();
+		: yield* repo
+				.addedIn({ ref: "HEAD", dir: CHANGES_DIR })
+				.pipe(Effect.catch(none));
+	const origins = new Map<
+		string,
+		{ readonly commit: string; readonly url?: string }
+	>();
 	for (const name of options.names) {
 		const commit = onMain.get(path(name)) ?? onHead.get(path(name));
 		if (commit === undefined) continue;
@@ -196,73 +221,86 @@ const changeOrigins = Effect.fnUntraced(function* (options: {
 	return origins;
 });
 
-export const dashSnapshot = Effect.fn("Charlotte.dashSnapshot")(function* (options: {
-	readonly remote: string;
-	readonly branch: string;
-}) {
-	const repo = yield* Repo;
-	const config = yield* loadConfig();
-	const parsed = yield* readChanges();
-	const changes = parsed.flatMap((r) => (r._tag === "Parsed" ? [r.change] : []));
-	const deployRefs = yield* repo.refsUnder(DEPLOY_REFS);
-	// The local copy of the remote branch, as the last fetch left it.
-	const main = `refs/remotes/${options.remote}/${options.branch}`;
-	const origins = yield* changeOrigins({ names: changes.map((c) => c.name), main });
-	const links = productLinks(config.products);
-	const products: DashProduct[] = [];
-	for (const [id, product] of Object.entries(config.products)) {
-		const problems: string[] = [];
-		const version = yield* readCurrentVersion(id, product).pipe(
-			Effect.catch((e) => Effect.sync(() => void problems.push(describe(e)))),
+export const dashSnapshot = Effect.fn("Charlotte.dashSnapshot")(
+	function* (options: { readonly remote: string; readonly branch: string }) {
+		const repo = yield* Repo;
+		const config = yield* loadConfig();
+		const parsed = yield* readChanges();
+		const changes = parsed.flatMap((r) =>
+			r._tag === "Parsed" ? [r.change] : [],
 		);
-		const records = yield* readDeployRecords(id).pipe(
-			Effect.catch((e) => Effect.sync(() => void problems.push(describe(e)))),
-		);
-		const refs = yield* refsByTarget({
-			config,
-			id,
-			product,
-			refs: deployRefs,
+		const deployRefs = yield* repo.refsUnder(DEPLOY_REFS);
+		// The local copy of the remote branch, as the last fetch left it.
+		const main = `refs/remotes/${options.remote}/${options.branch}`;
+		const origins = yield* changeOrigins({
+			names: changes.map((c) => c.name),
 			main,
+		});
+		const links = productLinks(config.products);
+		const products: DashProduct[] = [];
+		for (const [id, product] of Object.entries(config.products)) {
+			const problems: string[] = [];
+			const version = yield* readCurrentVersion(id, product).pipe(
+				Effect.catch((e) => Effect.sync(() => void problems.push(describe(e)))),
+			);
+			const records = yield* readDeployRecords(id).pipe(
+				Effect.catch((e) => Effect.sync(() => void problems.push(describe(e)))),
+			);
+			const refs = yield* refsByTarget({
+				config,
+				id,
+				product,
+				refs: deployRefs,
+				main,
+				remote: options.remote,
+				branch: options.branch,
+			});
+			const targets = targetsOf({
+				config,
+				product,
+				records: records ?? undefined,
+				refs,
+			});
+			const next: NextRelease =
+				version === undefined
+					? { _tag: "Nothing" }
+					: nextRelease({ id, product, version, changes });
+			products.push({
+				id,
+				name: nameOf(id, product),
+				...(product.description ? { description: product.description } : {}),
+				labels: product.labels ?? [],
+				...(product.group ? { group: product.group } : {}),
+				...(version !== undefined ? { version } : {}),
+				pending: changes.flatMap((c) => {
+					const kind = c.products.get(id);
+					return kind === undefined
+						? []
+						: [{ name: c.name, kind, note: c.note, ...origins.get(c.name) }];
+				}),
+				next,
+				unchecked: unchecked(product, next),
+				targets,
+				needs: links.get(id)?.needs ?? [],
+				sharesPaths: links.get(id)?.sharesPaths ?? [],
+				problems,
+			});
+		}
+		const snapshot: DashSnapshot = {
+			environments: Object.entries(config.environments ?? {}).map(
+				([name, env]) => ({
+					name,
+					record: env.record,
+				}),
+			),
+			products,
+			labels: [...new Set(products.flatMap((p) => p.labels))],
+			invalidChanges: parsed.flatMap((r) =>
+				r._tag === "Invalid" ? [{ name: r.name, reason: r.reason }] : [],
+			),
 			remote: options.remote,
 			branch: options.branch,
-		});
-		const targets = targetsOf({ config, product, records: records ?? undefined, refs });
-		const next: NextRelease =
-			version === undefined ? { _tag: "Nothing" } : nextRelease({ id, product, version, changes });
-		products.push({
-			id,
-			name: nameOf(id, product),
-			...(product.description ? { description: product.description } : {}),
-			labels: product.labels ?? [],
-			...(product.group ? { group: product.group } : {}),
-			...(version !== undefined ? { version } : {}),
-			pending: changes.flatMap((c) => {
-				const kind = c.products.get(id);
-				return kind === undefined
-					? []
-					: [{ name: c.name, kind, note: c.note, ...origins.get(c.name) }];
-			}),
-			next,
-			unchecked: unchecked(product, next),
-			targets,
-			needs: links.get(id)?.needs ?? [],
-			sharesPaths: links.get(id)?.sharesPaths ?? [],
-			problems,
-		});
-	}
-	const snapshot: DashSnapshot = {
-		environments: Object.entries(config.environments ?? {}).map(([name, env]) => ({
-			name,
-			record: env.record,
-		})),
-		products,
-		labels: [...new Set(products.flatMap((p) => p.labels))],
-		invalidChanges: parsed.flatMap((r) =>
-			r._tag === "Invalid" ? [{ name: r.name, reason: r.reason }] : [],
-		),
-		remote: options.remote,
-		branch: options.branch,
-	};
-	return snapshot;
-});
+		};
+		return snapshot;
+	},
+);
