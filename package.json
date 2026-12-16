@@ -31,7 +31,7 @@
 		"clean": "rm -rf .tsc-out packages/*/dist apps/*/dist"
 	},
 	"devDependencies": {
-		"@billie-coop/serenity-now": "0.7.0",
+		"@billie-coop/serenity-now": "0.7.1",
 		"@effect/tsgo": "catalog:",
 		"@types/node": "catalog:",
 		"typescript": "catalog:",
