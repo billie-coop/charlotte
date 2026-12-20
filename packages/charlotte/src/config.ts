@@ -154,8 +154,10 @@ export const Environment = Schema.Struct({
 	/** `--record-only` may record what's already live without running the command (adopting charlotte). Needs `record: "file"`. */
 	recordOnly: Schema.optionalKey(Schema.Boolean),
 	/**
-	 * A target's `dependsOn` is checked before a deploy here, each against the
-	 * dependency's record in this same environment. Needs `record: "file"`.
+	 * A target's `dependsOn`, and the deploy order its product's change files
+	 * asked for (`.charlotte/requires`), are checked before a deploy here, each
+	 * against the needed target's record in this same environment; a rollback
+	 * here is checked against what's live that needs it. Needs `record: "file"`.
 	 */
 	checkDependencies: Schema.optionalKey(Schema.Boolean),
 });
@@ -196,31 +198,52 @@ const Dependency = Schema.Struct({
 	match: Schema.optionalKey(NonEmpty),
 });
 
-/** Every key of a deploy target but `dependsOn` names an environment; the loader checks it's declared. */
-const StepKey = Schema.String.check(Schema.isPattern(/^(?!dependsOn$)/));
+/** The keys of a deploy target that aren't environments. */
+const TARGET_FIELDS: readonly string[] = ["dependsOn", "adoption"];
+
+/** Every other key of a deploy target names an environment; the loader checks it's declared. */
+const StepKey = Schema.String.check(
+	Schema.isPattern(/^(?!(?:dependsOn|adoption)$)/),
+);
 
 type Dependency = typeof Dependency.Type;
+
+/** `adoption`: see `DeployTarget`. */
+const Adoption = Schema.Literals(["immediate", "gradual"]);
 
 /** One step per environment the target deploys to, by the environment's name, and what it needs live first. */
 export interface DeployTarget {
 	/** Checked before a deploy to an environment with `checkDependencies`; charlotte sequences nothing. */
 	readonly dependsOn?: readonly Dependency[];
+	/**
+	 * `gradual`: people take this deploy at their own pace (an over-the-air
+	 * update, a store or APK build), so it being live doesn't mean they run it.
+	 * A change file can't name it as a deploy to wait for. `immediate` when left out.
+	 */
+	readonly adoption?: typeof Adoption.Type;
 	readonly [environment: string]:
 		| DeployStep
 		| readonly Dependency[]
+		| typeof Adoption.Type
 		| undefined;
 }
 
 // Schema's own type for this intersects the two parts, which no object literal satisfies, so it's stated above.
 export const DeployTarget: Schema.Codec<DeployTarget> = Schema.StructWithRest(
-	Schema.Struct({ dependsOn: Schema.optionalKey(Schema.Array(Dependency)) }),
+	Schema.Struct({
+		dependsOn: Schema.optionalKey(Schema.Array(Dependency)),
+		adoption: Schema.optionalKey(Adoption),
+	}),
 	[Schema.Record(StepKey, DeployStep)],
 ) as unknown as Schema.Codec<DeployTarget>;
 
 /** The target's steps, by environment, in config order. */
 export const stepsOf = (target: DeployTarget): [string, DeployStep][] =>
 	Object.entries(target).flatMap(([key, value]) =>
-		key === "dependsOn" || value === undefined || Array.isArray(value)
+		TARGET_FIELDS.includes(key) ||
+		value === undefined ||
+		typeof value !== "object" ||
+		Array.isArray(value)
 			? []
 			: [[key, value as DeployStep]],
 	);
@@ -229,7 +252,7 @@ export const stepOf = (
 	target: DeployTarget,
 	environment: string,
 ): DeployStep | undefined =>
-	environment === "dependsOn"
+	TARGET_FIELDS.includes(environment)
 		? undefined
 		: stepsOf(target).find(([e]) => e === environment)?.[1];
 
@@ -336,6 +359,10 @@ export const conditionOutputPath = (id: string, name: string): string =>
 export const DEPLOYS_DIR = ".charlotte/deploys";
 export const deployRecordPath = (id: string): string =>
 	`${DEPLOYS_DIR}/${id}.json`;
+export const REQUIRES_DIR = ".charlotte/requires";
+/** What a product's releases need live before they deploy, from the `after` lines of their change files. */
+export const requiresPath = (id: string): string =>
+	`${REQUIRES_DIR}/${id}.json`;
 /** `<environment>/<product>/<target>` here points at the commit last deployed there, for an environment with `record: "ref"`. */
 export const DEPLOY_REFS = "refs/deploys/";
 export const deployRef = (

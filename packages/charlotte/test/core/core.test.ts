@@ -48,6 +48,12 @@ import {
 	type Version,
 } from "../../src/core/semver";
 import { renderTemplate, versionValues } from "../../src/core/template";
+import {
+	meetsNeed,
+	type Need,
+	requirementsFor,
+	resolveNeed,
+} from "../../src/core/requires";
 
 const change = (
 	name: string,
@@ -234,6 +240,85 @@ describe("change files", () => {
 		);
 		expect(
 			withoutProduct(change("b.md", { calendar: "minor" }), "calendar"),
+		).toBeUndefined();
+	});
+	it("parses deploy order: one pair per needed product", () => {
+		const result = parseChangeFile(
+			"a.md",
+			"---\napi: patch\napi/functions after: viewer, app/web\n---\nDrops ids.\n",
+		);
+		expect(result._tag === "Parsed" && result.change.after).toEqual([
+			{
+				waits: { product: "api", target: "functions" },
+				needs: { product: "viewer" },
+			},
+			{
+				waits: { product: "api", target: "functions" },
+				needs: { product: "app", target: "web" },
+			},
+		]);
+	});
+	it.each([
+		[
+			"a waiting product with no bump in the file",
+			"---\napi: none\napi after: viewer\n---\n",
+		],
+		[
+			"a waiting product not in the file",
+			"---\nviewer: patch\napi after: viewer\n---\nNote",
+		],
+		["nothing to wait for", "---\napi: patch\napi after:\n---\nNote"],
+		[
+			"a product waiting for itself",
+			"---\napi: patch\napi after: api/migrations\n---\nNote",
+		],
+		[
+			"a target waiting for itself",
+			"---\napi: patch\napi/x after: api/x\n---\nNote",
+		],
+		[
+			"a name that is no product",
+			"---\napi: patch\napi after: Viewer!\n---\nNote",
+		],
+	])("rejects deploy order with %s", (_, text) => {
+		expect(parseChangeFile("a.md", text)._tag).toBe("Invalid");
+	});
+	it("writes deploy order a line per waiting target, and reads it back", () => {
+		const after = [
+			{
+				waits: { product: "api", target: "functions" },
+				needs: { product: "viewer" },
+			},
+			{
+				waits: { product: "api", target: "functions" },
+				needs: { product: "app", target: "web" },
+			},
+		];
+		const text = formatChangeFile(
+			new Map([["api", "patch"]]),
+			"Drops ids.",
+			after,
+		);
+		expect(text).toBe(
+			"---\napi: patch\napi/functions after: viewer, app/web\n---\n\nDrops ids.\n",
+		);
+		const result = parseChangeFile("a.md", text);
+		expect(result._tag === "Parsed" && result.change.after).toEqual(after);
+	});
+	it("takes a product out with its deploy order, and keeps the rest", () => {
+		const result = parseChangeFile(
+			"a.md",
+			"---\napi: patch\nviewer: patch\napi after: viewer/site\nviewer after: api/migrations\n---\nBoth.\n",
+		);
+		if (result._tag !== "Parsed") throw new Error(result.reason);
+		expect(withoutProduct(result.change, "api")?.after).toEqual([
+			{
+				waits: { product: "viewer" },
+				needs: { product: "api", target: "migrations" },
+			},
+		]);
+		expect(
+			withoutProduct(withoutProduct(result.change, "api")!, "viewer"),
 		).toBeUndefined();
 	});
 	it("makes a slug", () => {
@@ -1340,5 +1425,157 @@ describe("versionDrift", () => {
 		expect(drift("0.3.0", ["v0.4.0"])).toBe(
 			"app: the version file says 0.3.0, behind the newest tag, v0.4.0.",
 		);
+	});
+});
+
+describe("deploy order requirements", () => {
+	const need = (extra: Partial<Need>): Need => ({
+		product: "viewer",
+		target: "site",
+		...extra,
+	});
+	const live = (version: string) => ({
+		version,
+		tag: `x-v${version}`,
+		commit: "c",
+		deployedAt: "2026-12-11T00:00:00.000Z",
+		by: "me",
+		rollback: false,
+	});
+	const facts = (overrides: Partial<DeployFacts>): DeployFacts => ({
+		id: "a",
+		environment: "production",
+		settings: settingsFor(environments.production, {
+			adapter: "command",
+			command: ["true"],
+			from: "anywhere",
+		}),
+		tagPrefix: "a-v",
+		dependsOn: [],
+		targetName: "functions",
+		head: "h",
+		mainHead: "h",
+		tagsAtHead: ["a-v1.2.0"],
+		productTags: ["a-v1.0.0", "a-v1.1.0", "a-v1.2.0"],
+		inCi: false,
+		rollback: false,
+		dependencies: [],
+		...overrides,
+	});
+	const requirement = (from: string, target?: string) => ({
+		from,
+		...(target ? { target } : {}),
+		change: "drop-ids.md",
+		needs: need({ newerThan: "1.0.1" }),
+	});
+
+	it("meets a need by SemVer order, a pre-release included", () => {
+		expect(meetsNeed(need({ newerThan: "1.0.1" }), "1.0.2-rc.0")).toBe(true);
+		expect(meetsNeed(need({ newerThan: "1.0.1" }), "1.0.1")).toBe(false);
+		expect(meetsNeed(need({ atLeast: "1.0.1" }), "1.0.1")).toBe(true);
+		expect(meetsNeed(need({ atLeast: "1.0.1" }), undefined)).toBe(false);
+	});
+
+	it("settles a need as newer than now when a release is pending", () => {
+		expect(
+			resolveNeed({
+				product: "v",
+				target: "s",
+				current: "1.0.1",
+				pending: true,
+			}),
+		).toEqual({
+			product: "v",
+			target: "s",
+			newerThan: "1.0.1",
+		});
+		expect(
+			resolveNeed({
+				product: "v",
+				target: "s",
+				current: "1.0.1",
+				pending: false,
+			}),
+		).toEqual({
+			product: "v",
+			target: "s",
+			atLeast: "1.0.1",
+		});
+	});
+
+	it("applies from its release on, to its target or every target", () => {
+		const all = [
+			requirement("1.1.0"),
+			requirement("1.3.0"),
+			requirement("1.0.0", "migrations"),
+		];
+		expect(requirementsFor(all, "functions", parseVersion("1.2.0"))).toEqual([
+			all[0],
+		]);
+		expect(requirementsFor(all, "functions", undefined)).toEqual([
+			all[0],
+			all[1],
+		]);
+	});
+
+	it("holds a deploy until the need is live", () => {
+		const decision = deployDecision(
+			facts({
+				requirements: [
+					{ requirement: requirement("1.1.0"), live: live("1.0.1") },
+				],
+			}),
+		);
+		expect(decision._tag === "Refused" && decision.reasons).toEqual([
+			"needs viewer site newer than 1.0.1 live in production first (a 1.1.0, drop-ids.md); 1.0.1 is live: deploy viewer first",
+		]);
+		expect(
+			deployDecision(
+				facts({
+					requirements: [
+						{ requirement: requirement("1.1.0"), live: live("1.0.2") },
+					],
+				}),
+			)._tag,
+		).toBe("Deploy");
+	});
+
+	it("checks the order only where the environment checks dependencies", () => {
+		const unmet = {
+			requirements: [
+				{ requirement: requirement("1.1.0"), live: live("1.0.1") },
+			],
+		};
+		expect(
+			deployDecision(
+				facts({
+					...unmet,
+					settings: settingsFor(
+						{ ...environments.production, checkDependencies: false },
+						{ adapter: "command", command: ["true"], from: "anywhere" },
+					),
+				}),
+			)._tag,
+		).toBe("Deploy");
+	});
+
+	it("refuses a rollback below what a live dependsOn match needs", () => {
+		const rollback = facts({
+			tagsAtHead: ["a-v1.1.0"],
+			rollback: true,
+			dependents: [
+				{
+					_tag: "DependsOn",
+					product: "a",
+					target: "ota",
+					dependency: { target: "stores", match: "{major}.{minor}" },
+					live: live("1.2.3"),
+				},
+			],
+		});
+		const decision = deployDecision(rollback);
+		expect(decision._tag === "Refused" && decision.reasons).toEqual([
+			"a ota 1.2.3 is live and needs 1.2 ({major}.{minor}); a-v1.1.0 doesn't match",
+		]);
 	});
 });

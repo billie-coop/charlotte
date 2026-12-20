@@ -12,6 +12,7 @@ import {
 	type JsonVersionFile,
 	nameOf,
 	type Product,
+	requiresPath,
 	tagPrefixOf,
 } from "../config";
 import {
@@ -23,15 +24,29 @@ import {
 import {
 	type ChangeFile,
 	formatChangeFile,
+	formatTargetRef,
 	withoutProduct,
 } from "../core/changes";
 import { matchesAny } from "../core/glob";
-import { decideRelease } from "../core/policy";
+import { neededTarget } from "../core/order";
+import { decideRelease, pendingBump } from "../core/policy";
+import {
+	describeNeed,
+	formatRequiresFile,
+	type Requirement,
+	RequiresFile,
+	resolveNeed,
+} from "../core/requires";
 import { type FileVersions, selfCheck } from "../core/selfCheck";
 import { parseVersion, type Version } from "../core/semver";
 import { renderTemplate, versionValues } from "../core/template";
 import { ConfigError, FileError, ReleaseRefused } from "../errors";
-import { formatFor, readJsonKey, writeJsonKey } from "../formats/formats";
+import {
+	formatFor,
+	jsonIndentOf,
+	readJsonKey,
+	writeJsonKey,
+} from "../formats/formats";
 import { Commands } from "../ports/Commands";
 import { Repo } from "../ports/Repo";
 import { conditionOutputs, evaluateConditions } from "./conditions";
@@ -62,6 +77,8 @@ export const ReleasePlan = Schema.Struct({
 	generate: Schema.optionalKey(Schema.Array(Schema.String)),
 	/** A test release (`version --test-patch`), cut with nothing pending: for a dry run, never pushed. */
 	test: Schema.optionalKey(Schema.Literal(true)),
+	/** The deploy order its change files ask for, as recorded in `.charlotte/requires`, for people. */
+	requires: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type ReleasePlan = typeof ReleasePlan.Type;
 
@@ -79,6 +96,19 @@ const tryFormat = <A>(file: string, f: () => A) =>
 		try: f,
 		catch: (e) => new FileError({ path: file, message: String(e) }),
 	});
+
+const decodeRequiresFile = Schema.decodeUnknownEffect(
+	Schema.fromJsonString(RequiresFile),
+);
+
+/** The product's first JSON version file's indent, for a new file charlotte writes; two spaces without one. */
+const productIndent = Effect.fnUntraced(function* (product: Product) {
+	const json = product.versionFiles.find(
+		(f) => f.format === "json" || f.format === "expo-app",
+	);
+	const text = json ? yield* readFileIfExists(json.file) : undefined;
+	return (text === undefined ? undefined : jsonIndentOf(text)) ?? "  ";
+});
 
 /** The current version, from the first version file; every other file must agree. */
 export const readCurrentVersion = Effect.fnUntraced(function* (
@@ -264,8 +294,74 @@ export const version = Effect.fn("Charlotte.version")(function* (options: {
 		if (change === testChange) continue;
 		const path = `${CHANGES_DIR}/${change.name}`;
 		const rest = withoutProduct(change, id);
-		if (rest) writes.set(path, formatChangeFile(rest.products, rest.note));
+		if (rest)
+			writes.set(path, formatChangeFile(rest.products, rest.note, rest.after));
 		else deletes.push(path);
+	}
+
+	// The deploy order the change files ask for, settled now and kept with the
+	// release: a needed product with a release pending needs a newer one.
+	const requirements: Requirement[] = [];
+	for (const change of decision.used) {
+		for (const { waits, needs } of change.after ?? []) {
+			if (waits.product !== id) continue;
+			const resolved = neededTarget(config, needs);
+			if ("refused" in resolved)
+				return yield* new ReleaseRefused({
+					reasons: [`${CHANGES_DIR}/${change.name}: ${resolved.refused}`],
+				});
+			const needed = yield* productOf(config, needs.product);
+			const self = needs.product === id;
+			const pending =
+				self ||
+				needed.changeFiles === "optional" ||
+				pendingBump(changes, needs.product) !== undefined;
+			if (
+				!pending &&
+				(yield* repo.tagsWithPrefix(tagPrefixOf(needs.product, needed)))
+					.length === 0
+			)
+				return yield* new ReleaseRefused({
+					reasons: [
+						`${CHANGES_DIR}/${change.name}: ${formatTargetRef(waits)} deploys after ${needs.product}, which has no release and nothing pending to release`,
+					],
+				});
+			requirements.push({
+				from: decision.version,
+				...(waits.target === undefined ? {} : { target: waits.target }),
+				change: change.name,
+				needs: resolveNeed({
+					product: needs.product,
+					target: resolved.name,
+					current: self
+						? currentVersion
+						: yield* readCurrentVersion(needs.product, needed),
+					pending,
+				}),
+			});
+		}
+	}
+	if (requirements.length > 0) {
+		const path = requiresPath(id);
+		const text = yield* readFileIfExists(path);
+		const existing =
+			text === undefined
+				? undefined
+				: yield* decodeRequiresFile(text).pipe(
+						Effect.mapError((e) => new FileError({ path, message: e.message })),
+					);
+		writes.set(
+			path,
+			formatRequiresFile(
+				{
+					schemaVersion: 1,
+					product: id,
+					requires: [...(existing?.requires ?? []), ...requirements],
+				},
+				(text === undefined ? undefined : jsonIndentOf(text)) ??
+					(yield* productIndent(product)),
+			),
+		);
 	}
 
 	// Their values come from the released tree, once it's written: a version file can be an input.
@@ -285,6 +381,14 @@ export const version = Effect.fn("Charlotte.version")(function* (options: {
 		notes: section.split("\n").slice(1).join("\n").trim(),
 		...(product.generate ? { generate: product.generate.command } : {}),
 		...(test ? { test: true as const } : {}),
+		...(requirements.length > 0
+			? {
+					requires: requirements.map(
+						(r) =>
+							`${r.target === undefined ? "every deploy" : r.target} waits for ${describeNeed(r.needs)} (${r.change})`,
+					),
+				}
+			: {}),
 	};
 
 	const contentProblems = yield* tryFormat("version files", () =>

@@ -210,7 +210,14 @@ const targetDetail = (t: DashTarget, view: View): string => {
 		t.dependsOn.length > 0
 			? `needs ${t.dependsOn.map(escapeHtml).join(", ")}`
 			: "";
-	return `<li><strong>${escapeHtml(t.name)}</strong> ${dim([envs, live, needs].filter(Boolean).join(" · "))}</li>`;
+	const waits = t.deploys
+		.filter((d) => d.waits?.length)
+		.map(
+			(d) =>
+				` <span class="warn">${escapeHtml(d.environment)} waits for ${(d.waits ?? []).map(escapeHtml).join(", ")}</span>`,
+		)
+		.join("");
+	return `<li><strong>${escapeHtml(t.name)}</strong> ${dim([envs, live, needs].filter(Boolean).join(" · "))}${waits}</li>`;
 };
 
 /** The commit that added a change file, linked to its forge page when there is one. */

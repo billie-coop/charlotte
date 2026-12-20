@@ -11,6 +11,7 @@ import {
 	deployRecordPath,
 	nameOf,
 	type Product,
+	requiresPath,
 	stepOf,
 } from "../config";
 import type { ChangeFile, ChangeKind } from "../core/changes";
@@ -21,7 +22,14 @@ import {
 } from "../core/dependencies";
 import { DeployFile, type DeployRecord, settingsFor } from "../core/deploy";
 import { decideRelease } from "../core/policy";
-import { BUMPS } from "../core/semver";
+import {
+	describeNeed,
+	meetsNeed,
+	type Requirement,
+	RequiresFile,
+	requirementsFor,
+} from "../core/requires";
+import { BUMPS, parseVersion } from "../core/semver";
 import { FileError } from "../errors";
 import { Forge } from "../ports/Forge";
 import { Repo } from "../ports/Repo";
@@ -58,6 +66,12 @@ export interface DashDeploy {
 	readonly ref?: RefStatus;
 	/** `record: "file"`: the last deploy, from `.charlotte/deploys/<product>.json`; left out when there's none. */
 	readonly live?: DeployRecord;
+	/**
+	 * What a deploy of the product's newest release here still waits for: its
+	 * recorded requirements (`.charlotte/requires`) not yet met in this
+	 * environment. Only where the environment checks dependencies.
+	 */
+	readonly waits?: readonly string[];
 }
 
 export interface DashTarget {
@@ -112,6 +126,19 @@ const readDeployRecords = Effect.fnUntraced(function* (id: string) {
 	);
 });
 
+const decodeRequiresFile = Schema.decodeUnknownEffect(
+	Schema.fromJsonString(RequiresFile),
+);
+
+const readRequires = Effect.fnUntraced(function* (id: string) {
+	const path = requiresPath(id);
+	const text = yield* readFileIfExists(path);
+	if (text === undefined) return [];
+	return (yield* decodeRequiresFile(text).pipe(
+		Effect.mapError((e) => new FileError({ path, message: e.message })),
+	)).requires;
+});
+
 /** Bump conditions are never run here, so a release below one's bump is only a maybe. */
 const unchecked = (product: Product, next: NextRelease): boolean =>
 	next._tag === "Release" &&
@@ -160,15 +187,26 @@ const nextRelease = (options: {
 const targetsOf = (options: {
 	readonly config: CharlotteConfig;
 	readonly product: Product;
+	readonly version: string | undefined;
 	readonly records: DeployFile | undefined;
 	readonly refs: readonly TargetRef[];
+	readonly requires: readonly Requirement[];
+	/** Another product's record on a target in an environment. */
+	readonly liveOf: (
+		product: string,
+		target: string,
+		environment: string,
+	) => DeployRecord | undefined;
 }): DashTarget[] =>
 	Object.entries(options.product.deploy ?? {}).map(([name, target]) => {
+		const newest =
+			options.version === undefined ? undefined : parseVersion(options.version);
 		const deploys = Object.entries(options.config.environments ?? {}).flatMap(
 			([environment, env]): DashDeploy[] => {
 				const step = stepOf(target, environment);
 				if (!step) return [];
-				const from = settingsFor(env, step).from;
+				const settings = settingsFor(env, step);
+				const { from } = settings;
 				if (env.record === "ref") {
 					const ref = options.refs.find(
 						(r) => r.environment === environment && r.target === name,
@@ -176,7 +214,30 @@ const targetsOf = (options: {
 					return [{ environment, from, ...(ref ? { ref } : {}) }];
 				}
 				const live = options.records?.targets[name]?.[environment];
-				return [{ environment, from, ...(live ? { live } : {}) }];
+				const waits =
+					settings.checkDependencies && settings.deploys !== "any-commit"
+						? requirementsFor(options.requires, name, newest)
+								.filter(
+									(r) =>
+										!meetsNeed(
+											r.needs,
+											options.liveOf(
+												r.needs.product,
+												r.needs.target,
+												environment,
+											)?.version,
+										),
+								)
+								.map((r) => `${describeNeed(r.needs)} (${r.change})`)
+						: [];
+				return [
+					{
+						environment,
+						from,
+						...(live ? { live } : {}),
+						...(waits.length > 0 ? { waits } : {}),
+					},
+				];
 			},
 		);
 		return {
@@ -238,6 +299,16 @@ export const dashSnapshot = Effect.fn("Charlotte.dashSnapshot")(
 		});
 		const links = productLinks(config.products);
 		const products: DashProduct[] = [];
+		// Every product's records first: a requirement waits on another product's.
+		const allRecords = new Map<string, DeployFile>();
+		for (const id of Object.keys(config.products)) {
+			const file = yield* readDeployRecords(id).pipe(
+				Effect.orElseSucceed(() => undefined),
+			);
+			if (file) allRecords.set(id, file);
+		}
+		const liveOf = (product: string, target: string, environment: string) =>
+			allRecords.get(product)?.targets[target]?.[environment];
 		for (const [id, product] of Object.entries(config.products)) {
 			const problems: string[] = [];
 			const version = yield* readCurrentVersion(id, product).pipe(
@@ -255,11 +326,19 @@ export const dashSnapshot = Effect.fn("Charlotte.dashSnapshot")(
 				remote: options.remote,
 				branch: options.branch,
 			});
+			const requires = yield* readRequires(id).pipe(
+				Effect.catch((e) =>
+					Effect.sync(() => (problems.push(describe(e)), [])),
+				),
+			);
 			const targets = targetsOf({
 				config,
 				product,
+				version,
 				records: records ?? undefined,
 				refs,
+				requires,
+				liveOf,
 			});
 			const next: NextRelease =
 				version === undefined

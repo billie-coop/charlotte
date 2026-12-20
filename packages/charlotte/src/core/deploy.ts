@@ -20,6 +20,12 @@ import {
 	stepsOf,
 } from "../config";
 import {
+	describeNeed,
+	meetsNeed,
+	type Requirement,
+	requirementsFor,
+} from "./requires";
+import {
 	compareVersions,
 	formatVersion,
 	parseVersion,
@@ -165,6 +171,10 @@ export const deployConfigProblems = (config: CharlotteConfig): string[] => {
 			problems.push(
 				`environment "${name}": a name is lower-case letters, digits and dashes, starting with a letter or digit`,
 			);
+		if (name === "adoption")
+			problems.push(
+				`environment "adoption": the name is taken by a deploy target's adoption field`,
+			);
 		if (env.deploys === "release" && env.rollback === undefined)
 			problems.push(
 				`environment ${name} deploys releases, so it needs rollback`,
@@ -288,6 +298,8 @@ export interface DeployFacts {
 	readonly settings: DeploySettings;
 	readonly tagPrefix: string;
 	readonly dependsOn: DeployTarget["dependsOn"];
+	/** The target's name, for the requirements recorded for one target. */
+	readonly targetName?: string;
 	/** The commit being deployed, and the tip of the main branch (when it was needed). */
 	readonly head: string;
 	readonly mainHead: string | undefined;
@@ -301,7 +313,44 @@ export interface DeployFacts {
 	readonly recordOnly?: boolean;
 	/** Each `dependsOn`'s record in this environment, in order; `undefined` when none. */
 	readonly dependencies: readonly (DeployRecord | undefined)[];
+	/**
+	 * This product's recorded requirements (`.charlotte/requires`), each with the
+	 * record in this environment of the target it needs. Only those up to the
+	 * version deployed apply, and only where `checkDependencies` is set.
+	 */
+	readonly requirements?: readonly RequirementFacts[];
+	/** On a rollback: what's live in this environment that needs this target, and might need it newer. */
+	readonly dependents?: readonly Dependent[];
 }
+
+export interface RequirementFacts {
+	readonly requirement: Requirement;
+	/** The needed target's record in this environment. */
+	readonly live: DeployRecord | undefined;
+}
+
+type Dependency = NonNullable<DeployTarget["dependsOn"]>[number];
+
+/** Something live that needs the target being rolled back. */
+export type Dependent =
+	| {
+			readonly _tag: "Requirement";
+			/** The product whose release recorded it. */
+			readonly product: string;
+			readonly requirement: Requirement;
+			/** The records, in this environment, of the targets that wait on it. */
+			readonly live: readonly {
+				readonly target: string;
+				readonly record: DeployRecord;
+			}[];
+	  }
+	| {
+			readonly _tag: "DependsOn";
+			readonly product: string;
+			readonly target: string;
+			readonly dependency: Dependency;
+			readonly live: DeployRecord | undefined;
+	  };
 
 /** One rule a deploy was checked against, and how it came out. */
 export interface DeployCheck {
@@ -390,6 +439,119 @@ const dependencyChecks = (
 		},
 	);
 
+/** Each recorded requirement that applies to this version, checked against what's live in the same environment. */
+const requirementChecks = (
+	facts: DeployFacts,
+	deploying: Version | undefined,
+): DeployCheck[] =>
+	(facts.settings.checkDependencies ? (facts.requirements ?? []) : []).flatMap(
+		({ requirement, live }) => {
+			if (
+				requirementsFor([requirement], facts.targetName ?? "", deploying)
+					.length === 0
+			)
+				return [];
+			const { needs } = requirement;
+			const name = `${needs.product} ${needs.target}`;
+			const why = `${facts.id} ${requirement.from}, ${requirement.change}`;
+			const liveText = live
+				? (live.version ?? "an untagged commit")
+				: "nothing";
+			return [
+				meetsNeed(needs, live?.version)
+					? pass(
+							name,
+							`${liveText} live, needs ${describeNeed(needs)} (${why})`,
+						)
+					: fail(
+							name,
+							`needs ${describeNeed(needs)} live in ${facts.environment} first (${why}); ${liveText} is live: deploy ${needs.product} first`,
+						),
+			];
+		},
+	);
+
+const versionText = (record: DeployRecord): string =>
+	record.version ?? "an untagged commit";
+
+/** A rollback to `to`, against everything live in the same environment that needs this target. */
+const rollbackChecks = (
+	facts: DeployFacts,
+	to: Version,
+	toTag: string,
+): DeployCheck[] => {
+	if (!facts.settings.checkDependencies) return [];
+	const checks = (facts.dependents ?? []).flatMap((d): DeployCheck[] => {
+		if (d._tag === "Requirement") {
+			const { requirement } = d;
+			const from = parseVersion(requirement.from);
+			const holding = d.live.filter((l) => {
+				const v =
+					l.record.version === undefined
+						? undefined
+						: parseVersion(l.record.version);
+				return (
+					from !== undefined && v !== undefined && compareVersions(v, from) >= 0
+				);
+			});
+			const first = holding[0];
+			if (!first) return [];
+			const name = `${d.product} ${first.target}`;
+			return meetsNeed(requirement.needs, formatVersion(to))
+				? [
+						pass(
+							name,
+							`${versionText(first.record)} live, needs ${describeNeed(requirement.needs)}`,
+						),
+					]
+				: [
+						fail(
+							name,
+							`${d.product} ${first.target} ${versionText(first.record)} is live and needs ${describeNeed(requirement.needs)} (${requirement.change}); roll ${d.product} back below ${requirement.from} first`,
+						),
+					];
+		}
+		const { dependency, live } = d;
+		if (!live) return [];
+		const name = `${d.product} ${d.target}`;
+		const have =
+			live.version === undefined ? undefined : parseVersion(live.version);
+		const checks: DeployCheck[] = [];
+		if (dependency.atLeast !== undefined) {
+			const least = parseVersion(dependency.atLeast);
+			checks.push(
+				least && compareVersions(to, least) >= 0
+					? pass(
+							name,
+							`${versionText(live)} live, needs ${dependency.atLeast} or newer`,
+						)
+					: fail(
+							name,
+							`${d.product} ${d.target} ${versionText(live)} is live and needs ${toTag} or newer at ${dependency.atLeast}; ${toTag} is older`,
+						),
+			);
+		}
+		if (dependency.match !== undefined && have) {
+			const wanted = rendered(dependency.match, have);
+			checks.push(
+				rendered(dependency.match, to) === wanted
+					? pass(
+							name,
+							`${versionText(live)} live, matches ${wanted} (${dependency.match})`,
+						)
+					: fail(
+							name,
+							`${d.product} ${d.target} ${versionText(live)} is live and needs ${wanted} (${dependency.match}); ${toTag} doesn't match`,
+						),
+			);
+		}
+		return checks;
+	});
+	return checks.length > 0
+		? checks
+		: [pass("dependents", "nothing live needs a newer release")];
+};
+
 const decided = (
 	checks: readonly DeployCheck[],
 	deploying: { readonly tag?: string; readonly version?: string } = {},
@@ -442,6 +604,7 @@ export const deployDecision = (facts: DeployFacts): DeployDecision => {
 						`${facts.id} deploys to ${environment} only from the newest main (${mainHead.slice(0, 12)})`,
 					),
 			...dependencyChecks(facts, undefined),
+			...requirementChecks(facts, undefined),
 		]);
 	}
 
@@ -485,6 +648,10 @@ export const deployDecision = (facts: DeployFacts): DeployDecision => {
 			release,
 			...(facts.rollback ? [] : [pass("rollback", "no")]),
 			...dependencyChecks(facts, tagged.version),
+			...requirementChecks(facts, tagged.version),
+			...(facts.rollback
+				? rollbackChecks(facts, tagged.version, tagged.tag)
+				: []),
 		],
 		{ tag: tagged.tag, version: tagged.tag.slice(facts.tagPrefix.length) },
 	);
