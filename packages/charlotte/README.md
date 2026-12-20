@@ -1,6 +1,6 @@
 # charlotte
 
-charlotte releases and deploys the products in a monorepo, each on its own version line: apps, plugins, sites, backends. Pull requests carry short change files; a release turns the pending ones into a version bump, a changelog section and a tag. A deploy runs the product's own deploy command, from that tag in production, and keeps track of what's live and what's on staging.
+charlotte releases and deploys the products in a monorepo, each on its own version line: apps, plugins, sites, backends. Pull requests carry short change files; a release turns the pending ones into a version bump, a changelog section and a tag. A deploy runs the product's own deploy command in an environment the config defines (from that tag where the environment deploys releases), and keeps track of what's live in each.
 
 Its rules are a few general building blocks: scripts that say how big a release must be, version fields made from the version, and deploys that need other deploys live first. Anything more particular is a recipe built from them, such as [Expo over-the-air updates](#recipe-expo-over-the-air-updates).
 
@@ -8,7 +8,7 @@ Named after Charlotte Dorsa Brevia, the historian of Kim Stanley Robinson's Mars
 
 ## Status
 
-charlotte is a first proof of concept, refined as we use it. We publish it partly to show how we think about deployments; if it's useful to you, use it, or base your own tooling on it.
+charlotte is young, but it already cuts the releases and runs the deploys for the co-op's open-source repos and its monorepo: a handful of apps and a few dozen deploy targets.
 
 Install it in the repository it releases, and run it from the root:
 
@@ -45,22 +45,24 @@ Times follow your time zone when you travel.
 
 ```json
 {
-  "release": { "command": ["npx", "--no-install", "charlotte-github", "release"] },
-  "timeZone": "America/Vancouver",
-  "products": {
-    "calendar": {
-      "name": "Calendar",
-      "description": "Calendar app for phones",
-      "labels": ["brewing", "mobile"],
-      "paths": ["apps/calendar/**"],
-      "versionFiles": [
-        { "file": "apps/calendar/build.zig.zon", "format": "zon" },
-        { "file": "apps/calendar/package.json", "format": "json" }
-      ],
-      "changelog": "apps/calendar/CHANGELOG.md",
-      "minimumBump": "minor"
-    }
-  }
+	"release": {
+		"command": ["npx", "--no-install", "charlotte-github", "release"]
+	},
+	"timeZone": "America/Vancouver",
+	"products": {
+		"calendar": {
+			"name": "Calendar",
+			"description": "Calendar app for phones",
+			"labels": ["brewing", "mobile"],
+			"paths": ["apps/calendar/**"],
+			"versionFiles": [
+				{ "file": "apps/calendar/build.zig.zon", "format": "zon" },
+				{ "file": "apps/calendar/package.json", "format": "json" }
+			],
+			"changelog": "apps/calendar/CHANGELOG.md",
+			"minimumBump": "minor"
+		}
+	}
 }
 ```
 
@@ -70,7 +72,7 @@ Times follow your time zone when you travel.
 | `description`    | One line for people on what the product is. charlotte doesn't use it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `labels`         | Free-form strings, to sort products however suits you: by status, team or platform. charlotte gives them no meaning; `charlotte status --label <label>` lists only the products that have it, and `dash` filters by them.                                                                                                                                                                                                                                                                                                                  |
 | `group`          | Optional, free-form: products with the same group are listed together by `status` and `dash` ("Shop"), sorted by id; the rest come last under Other. charlotte gives it no meaning.                                                                                                                                                                                                                                                                                                                                                        |
-| `tagPrefix`      | `<id>-v` when left out, so tags are `notes-mobile-v1.21.0`. charlotte tracks a product from its first release under its id: tags from before, or under an old name, are only git history, and a product with none has no production deploy until it releases.                                                                                                                                                                                                                                                                              |
+| `tagPrefix`      | `<id>-v` when left out, so tags are `notes-mobile-v1.21.0`. charlotte tracks a product from its first release under its id: tags from before, or under an old name, are only git history, and a product with none has no deploy of a release until it releases.                                                                                                                                                                                                                                                                            |
 | `paths`          | Globs (`**` crosses folders). A branch that changes a file under them needs a change file for the product. A `!pattern` leaves files out wherever it sits in the list: `["packages/x/**", "!packages/x/**/*.test.ts"]`.                                                                                                                                                                                                                                                                                                                    |
 | `ignore`         | Changes that need no change file: `[{ "files": "packages/*/package.json", "format": "json", "keys": ["devDependencies"] }]`. `check` reads a changed file matching `files` at the base and at the head, removes the `keys` (dot paths, such as `scripts.lint`) from both, and doesn't count the file for the product if nothing else changed; it says which files it didn't count. A file added, deleted or that won't parse counts. `json` is the only format so far.                                                                     |
 | `versionFiles`   | Where the version lives ([formats](#version-formats)). The first is the source of truth; all must agree, apart from [derived fields](#derived-fields).                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -101,14 +103,18 @@ A `json` version file with a `value` holds something made from the version rathe
 
 ```json
 {
-  "file": "apps/app/Info.json",
-  "format": "json",
-  "key": "buildNumber",
-  "value": "{sdk}{major:3}{minor:2}{patch:2}",
-  "inputs": {
-    "sdk": { "file": "apps/app/package.json", "key": "dependencies.sdk", "part": "major" }
-  },
-  "increasing": true
+	"file": "apps/app/Info.json",
+	"format": "json",
+	"key": "buildNumber",
+	"value": "{sdk}{major:3}{minor:2}{patch:2}",
+	"inputs": {
+		"sdk": {
+			"file": "apps/app/package.json",
+			"key": "dependencies.sdk",
+			"part": "major"
+		}
+	},
+	"increasing": true
 }
 ```
 
@@ -178,9 +184,9 @@ While `stage` is set, `version` cuts `<base>-<stage>.<n>`. The change files stil
 
 - **Graduating** is taking `stage` out of the config and releasing, with a change file like any release: its note leads the full release's section.
 - **A release always goes up**, so a later stage, or a bigger bump, is the only way on.
-- **Tags** are `<prefix><version>` (`ui-kit-v0.2.0-alpha.1`), and every comparison uses SemVer's order: `0.2.0` is newer than `0.2.0-rc.3`, for production's newest release, rollbacks, `atLeast` and the bump conditions' last tag.
+- **Tags** are `<prefix><version>` (`ui-kit-v0.2.0-alpha.1`), and every comparison uses SemVer's order: `0.2.0` is newer than `0.2.0-rc.3`, for the newest release a deploy takes, rollbacks, `atLeast` and the bump conditions' last tag.
 - **The changelog** has a section per release. A full release's notes (`charlotte notes`, and so `charlotte release`) add its pre-releases' sections under it, so they cover the whole cycle. `charlotte release` marks a pre-release as one on the forge.
-- **Production deploys** take a pre-release tag like any release. The command gets `CHARLOTTE_PRERELEASE` (`rc.2`, or empty for a full release) to pick its channel: TestFlight only, `npm publish --tag next`, a beta feed.
+- **Deploys of a release** take a pre-release tag like any release. The command gets `CHARLOTTE_PRERELEASE` (`rc.2`, or empty for a full release) to pick its channel: TestFlight only, `npm publish --tag next`, a beta feed.
 
 Three placeholders, for [derived fields](#derived-fields), make store build numbers that go up through a cycle ([recipe](#recipe-pre-releases-through-a-store)):
 
@@ -194,18 +200,18 @@ Three placeholders, for [derived fields](#derived-fields), make store build numb
 
 ## Commands
 
-| Command                                                                                                                | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `charlotte status [--label <label>] [--fetch] [--remote origin] [--branch main]`                                       | Each product's version, next release from its change files, pending change files and what's on staging ([below](#whats-on-staging)), by group, with each product's labels. Runs no bump conditions. In colour in a terminal; plain when piped or with `NO_COLOR` set. Warns when a product's version file disagrees with its newest release tag: a file bumped without a release means the next release skips that version.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `charlotte check --base origin/main`                                                                                   | The pull-request check. It warns, without failing, as `status` does when a version file disagrees with its newest tag (a clone without tags says nothing), and says what each [deploy order](#deploy-order) line the branch adds means now.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `charlotte add <product:kind>… --note "…" [--after <product[/target]>]`                                                | Writes a change file. `--after viewer` makes every product it bumps wait for `viewer` ([Deploy order](#deploy-order)); `--after "api/functions after viewer/site"` names both sides. Repeatable.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `charlotte version <product> [--dry-run] [--major] [--test-patch] [--plan <file>]`                                     | Runs the bump conditions, bumps the version files, writes the changelog, uses up the change files and stores the `outputChanged` values. Commits nothing. `--plan` writes the release plan for the commands below. `--test-patch`, for a dry run of the release setup: with no change file pending, cuts a test release anyway (a patch, or the product's `minimumBump`), labelled as a test in its output, changelog note and commit message; `push` refuses it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `charlotte commit --plan <file>`                                                                                       | Commits exactly the plan's files and tags the commit. Pushes nothing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `charlotte push --plan <file> [--remote origin] [--branch main]`                                                       | Pushes the commit and the tag in one atomic push.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `charlotte notes <tag>`                                                                                                | A release's notes, from its changelog.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `charlotte release <tag> [--dry-run]`                                                                                  | Publishes the release with its notes, through the config's `release` command. `--dry-run` runs it with `CHARLOTTE_DRY_RUN=1` when the config's `release` has `"dryRun": "command"`, and otherwise says what it would run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `charlotte deploy <product> <staging\|production> [--target <t>] [--rollback] [--dry-run] [--record-only] [-- <args>]` | Checks, runs the target's deploy command, waits, and records the deploy ([Deploys](#deploys)). It shows each check and its result first, marks where the command's own output starts and ends, then says what it recorded, with links; `--dry-run` shows the same checks, and runs the command only for a target with `"dryRun": "command"`. `--record-only` records a production release that is already live without running the command, for adopting charlotte ([The record of what's live](#the-record-of-whats-live)). `--record-out <file>` writes the production record, or the staging ref to move, for a later job instead of pushing it; `--no-fetch` trusts the checkout's copy of the remote branch and tags.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `charlotte dash [--port 4729] [--host 127.0.0.1] [--remote origin] [--branch main]`                                    | A live page of every product in the browser, a row each by group: name, description, labels (filter by any), version, pending change files (each linked to the commit that added it), next release, deploy targets, what's on staging (in the row the newest of the product's staging targets, the one fewest commits behind the branch; each target in its details) and what's live in production. Two more views show how products depend on each other: _nested_, a row per group that opens into its products as a tree, one level at a time: at the top those that need nothing else in the group, and below each product those that need it (another product's deploy target in its `dependsOn`, or a `releaseAfter`), each product once, under the one it needs that sits deepest; and _graph_, a picture of them all, with the products sharing paths (the same pattern, or one inside a folder the other covers whole). The page keeps its labels and view in its URL (`?labels=launched&view=graph`). It watches the config, change files, version files, deploy records and git refs, and updates the open page as they change. Read-only. It runs no bump condition and fetches nothing, so staging is compared with the local copy of the branch: `git fetch` (or `charlotte status --fetch`) brings it up to date, and the page follows. A next release below one of the product's bump conditions is marked unchecked, since only `version` runs them. `--host 0.0.0.0` lets other machines open it. |
+| Command                                                                                                        | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `charlotte status [--label <label>] [--fetch] [--remote origin] [--branch main]`                               | Each product's version, next release from its change files, pending change files and the commit each deploy ref points at ([Deploy refs](#deploy-refs)), by group, with each product's labels. Runs no bump conditions. In colour in a terminal; plain when piped or with `NO_COLOR` set. Warns when a product's version file disagrees with its newest release tag: a file bumped without a release means the next release skips that version.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `charlotte check --base origin/main`                                                                           | The pull-request check. It warns, without failing, as `status` does when a version file disagrees with its newest tag (a clone without tags says nothing), and says what each [deploy order](#deploy-order) line the branch adds means now.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `charlotte add <product:kind>… --note "…" [--after <product[/target]>]`                                        | Writes a change file. `--after viewer` makes every product it bumps wait for `viewer` ([Deploy order](#deploy-order)); `--after "api/functions after viewer/site"` names both sides. Repeatable.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `charlotte version <product> [--dry-run] [--major] [--test-patch] [--plan <file>]`                             | Runs the bump conditions, bumps the version files, writes the changelog, uses up the change files and stores the `outputChanged` values. Commits nothing. `--plan` writes the release plan for the commands below. `--test-patch`, for a dry run of the release setup: with no change file pending, cuts a test release anyway (a patch, or the product's `minimumBump`), labelled as a test in its output, changelog note and commit message; `push` refuses it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `charlotte commit --plan <file>`                                                                               | Commits exactly the plan's files and tags the commit. Pushes nothing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `charlotte push --plan <file> [--remote origin] [--branch main]`                                               | Pushes the commit and the tag in one atomic push.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `charlotte notes <tag>`                                                                                        | A release's notes, from its changelog.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `charlotte release <tag> [--dry-run]`                                                                          | Publishes the release with its notes, through the config's `release` command. `--dry-run` runs it with `CHARLOTTE_DRY_RUN=1` when the config's `release` has `"dryRun": "command"`, and otherwise says what it would run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `charlotte deploy <product> <environment> [--target <t>] [--rollback] [--dry-run] [--record-only] [-- <args>]` | Checks, runs the target's deploy command, waits, and records the deploy ([Deploys](#deploys)). It shows each check and its result first, marks where the command's own output starts and ends, then says what it recorded, with links; `--dry-run` shows the same checks, and runs the command only for a target with `"dryRun": "command"`. `--rollback` and `--record-only` work only where the environment's settings allow them ([Environments](#environments)); `--record-only` records a release that is already live without running the command, for adopting charlotte ([The record of what's live](#the-record-of-whats-live)). `--record-out <file>` writes the record, or the ref to move, for a later job instead of pushing it; `--no-fetch` trusts the checkout's copy of the remote branch and tags.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `charlotte dash [--port 4729] [--host 127.0.0.1] [--remote origin] [--branch main]`                            | A live page of every product in the browser, a row each by group: name, description, labels (filter by any), version, pending change files (each linked to the commit that added it), next release, deploy targets, and a column per environment: for one kept by a ref, the commit it points at (in the row the newest of the product's targets, the one fewest commits behind the branch; each target in its details), and for one kept in the record file, what's live. Two more views show how products depend on each other: _nested_, a row per group that opens into its products as a tree, one level at a time: at the top those that need nothing else in the group, and below each product those that need it (another product's deploy target in its `dependsOn`, or a `releaseAfter`), each product once, under the one it needs that sits deepest; and _graph_, a picture of them all, with the products sharing paths (the same pattern, or one inside a folder the other covers whole). The page keeps its labels and view in its URL (`?labels=launched&view=graph`). It watches the config, change files, version files, deploy records and git refs, and updates the open page as they change. Read-only. It runs no bump condition and fetches nothing, so the deploy refs are compared with the local copy of the branch: `git fetch` (or `charlotte status --fetch`) brings it up to date, and the page follows. A next release below one of the product's bump conditions is marked unchecked, since only `version` runs them. `--host 0.0.0.0` lets other machines open it. |
 
 `--summary <file>` on `check` and `version` appends a Markdown report to that file, such as `$GITHUB_STEP_SUMMARY`. Failures exit 1 with the reasons.
 
@@ -229,6 +235,39 @@ Releasing is two steps: **cut** (version, changelog, tag; the commands above) an
 
 In [12-factor](https://12factor.net/build-release-run) terms a _release_ is a deployable build plus config; here a release is the version cut, and a deploy ships it to an environment.
 
+### Environments
+
+The config names its environments and spells out how each behaves; nothing follows from a name. A config whose products deploy needs `environments`, in order from the least live to the most (`status` and `dash` show them in that order):
+
+```json
+"environments": {
+  "dev": { "deploys": "any-commit", "record": "ref", "from": "anywhere" },
+  "staging": { "deploys": "any-commit", "record": "ref", "from": "anywhere" },
+  "production": {
+    "deploys": "release",
+    "record": "file",
+    "from": "ci",
+    "rollback": "redeploy",
+    "recordOnly": true,
+    "checkDependencies": true
+  }
+}
+```
+
+| Setting             | Meaning                                                                                                                                                                                                                                                                                                                                |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| name                | Lower-case letters, digits and dashes: it goes in the deploy refs and in `CHARLOTTE_ENVIRONMENT`.                                                                                                                                                                                                                                      |
+| `deploys`           | Required. What may be deployed. `any-commit`: whatever is checked out, a branch too, identified by its commit. `release`: only the product's newest release tag, or an older one with `--rollback`; the command gets the tag and version. `main`: only the newest commit on main, for data that changes between releases; no rollback. |
+| `record`            | Required. Where a deploy is kept. `ref`: `refs/deploys/<environment>/<product>/<target>` on the remote points at the deployed commit ([Deploy refs](#deploy-refs)). `file`: the target's entry for this environment in `.charlotte/deploys/<product>.json` on main ([The record of what's live](#the-record-of-whats-live)).           |
+| `from`              | Required. `ci`: refused unless `CI=true`. A speed bump: the real lock is keeping the credentials only in CI. `anywhere`: a laptop too, for deploys done by hand (store uploads, databases).                                                                                                                                            |
+| `rollback`          | Required when `deploys` is `release`, and only then. `redeploy`: `--rollback` runs the same command at an older tag. `refuse`: no rollback, for store releases and forward-only migrations.                                                                                                                                            |
+| `recordOnly`        | `false` when left out. `true`: `--record-only` may record what's already live without running the command. Needs `record: "file"`.                                                                                                                                                                                                     |
+| `checkDependencies` | `false` when left out. `true`: a target's `dependsOn`, and the [deploy order](#deploy-order) its releases asked for, are checked before a deploy here, each against the needed deploy's record in this same environment; and a rollback here is refused below what something live here needs. Needs `record: "file"`.                  |
+
+A step may override `deploys`, `from` and `rollback` for its target: a store upload from `anywhere` with `"rollback": "refuse"` in an environment that otherwise deploys from CI, or a feed that deploys `main` next to targets that deploy releases. charlotte refuses a config that names an environment it doesn't declare, or a setting that can't apply (a `rollback` where nothing deploys releases, `recordOnly` kept by a ref).
+
+### Deploy targets
+
 ```json
 "deploy": {
   "site": {
@@ -243,16 +282,14 @@ In [12-factor](https://12factor.net/build-release-run) terms a _release_ is a de
 }
 ```
 
-| Field                   | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| target name             | A product can deploy several things (`ota`, `stores`, `desktop`); name one with `--target` when it has more than one.                                                                                                                                                                                                                                                                                                                   |
-| `staging`, `production` | The command, run from the repository root with the terminal's input and output. It gets `CHARLOTTE_PRODUCT`, `CHARLOTTE_TARGET`, `CHARLOTTE_ENVIRONMENT`, `CHARLOTTE_COMMIT`, and in production `CHARLOTTE_TAG`, `CHARLOTTE_VERSION`, `CHARLOTTE_PRERELEASE` ([Pre-releases](#pre-releases)) and `CHARLOTTE_ROLLBACK`. `CHARLOTTE_DRY_RUN` is `1` on a dry run that runs the command (see `dryRun`) and empty otherwise.                |
-| `dryRun`                | `command`: the command honours `CHARLOTTE_DRY_RUN=1` and does everything short of deploying (`npm publish --dry-run`), so `deploy --dry-run` runs it with that set, the same environment as a real deploy, and records nothing. Left out, a dry run only shows the checks: a command that doesn't read `CHARLOTTE_DRY_RUN` would really deploy.                                                                                         |
-| `from`                  | Production only. `ci`: refused unless `CI=true`. A speed bump: the real lock is keeping production credentials only in CI. `anywhere`: a laptop too, for deploys done by hand (store uploads, databases).                                                                                                                                                                                                                               |
-| `rollback`              | `redeploy` (the default): `--rollback` runs the same command at an older tag. `refuse`: no rollback, for store releases and forward-only migrations.                                                                                                                                                                                                                                                                                    |
-| `identity`              | `tag` (the default): production deploys only the product's newest release tag. `commit`: only the newest commit on main, for a deploy of data that changes between releases; no rollback.                                                                                                                                                                                                                                               |
-| `dependsOn`             | Production deploys that must be live first: another `product`'s, or with only `target`, another target of this product. `atLeast`: that version or newer, in SemVer's order (`1.0.0-rc.3` is older than `1.0.0`). `match`: a template, as for [derived fields](#derived-fields); the live version must render the same as the one being deployed, so `{major}.{minor}` asks for the same minor. charlotte checks; it sequences nothing. |
-| `adoption`              | `gradual`: people take this deploy at their own pace (an over-the-air update, a store or APK build), so it being live doesn't mean they run it, and a change file can't [wait for it](#deploy-order). `immediate` when left out.                                                                                                                                                                                                        |
+| Field                         | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| target name                   | A product can deploy several things (`ota`, `stores`, `desktop`); name one with `--target` when it has more than one.                                                                                                                                                                                                                                                                                                                                                                                             |
+| environment name              | One step per environment the target deploys to. The command, run from the repository root with the terminal's input and output. It gets `CHARLOTTE_PRODUCT`, `CHARLOTTE_TARGET`, `CHARLOTTE_ENVIRONMENT`, `CHARLOTTE_COMMIT`, for a deploy of a release `CHARLOTTE_TAG`, `CHARLOTTE_VERSION` and `CHARLOTTE_PRERELEASE` ([Pre-releases](#pre-releases)), and unless it deploys any commit `CHARLOTTE_ROLLBACK`. `CHARLOTTE_DRY_RUN` is `1` on a dry run that runs the command (see `dryRun`) and empty otherwise. |
+| `dryRun`                      | `command`: the command honours `CHARLOTTE_DRY_RUN=1` and does everything short of deploying (`npm publish --dry-run`), so `deploy --dry-run` runs it with that set, the same environment as a real deploy, and records nothing. Left out, a dry run only shows the checks: a command that doesn't read `CHARLOTTE_DRY_RUN` would really deploy.                                                                                                                                                                   |
+| `deploys`, `from`, `rollback` | Optional: override the environment's setting for this step ([Environments](#environments)).                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `dependsOn`                   | Deploys that must be live first, checked in each environment with `checkDependencies`, against the same environment: another `product`'s, or with only `target`, another target of this product. `atLeast`: that version or newer, in SemVer's order (`1.0.0-rc.3` is older than `1.0.0`). `match`: a template, as for [derived fields](#derived-fields); the live version must render the same as the one being deployed, so `{major}.{minor}` asks for the same minor. charlotte checks; it sequences nothing.  |
+| `adoption`                    | `gradual`: people take this deploy at their own pace (an over-the-air update, a store or APK build), so it being live doesn't mean they run it, and a change file can't [wait for it](#deploy-order). `immediate` when left out.                                                                                                                                                                                                                                                                                  |
 
 ### npm
 
@@ -296,21 +333,29 @@ With `CHARLOTTE_DRY_RUN=1` (`deploy --dry-run` and `"dryRun": "command"`) it goe
 To do it differently, write your own script from the same steps. `@billie-coop/charlotte/npm` exports each one as an async function: `readPackage`, `checkVersion`, `checkUnpublished`, `pack`, `checkPackedVersions`, `tryTarball`, `distTag`, `publish`, and `publishPackage` for all of them. `deployEnv()` from `@billie-coop/charlotte` reads the `CHARLOTTE_*` variables:
 
 ```js
-import { deployEnv } from '@billie-coop/charlotte';
+import { deployEnv } from "@billie-coop/charlotte";
 import {
-  checkUnpublished,
-  pack,
-  publish,
-  readPackage,
-  tryTarball,
-} from '@billie-coop/charlotte/npm';
+	checkUnpublished,
+	pack,
+	publish,
+	readPackage,
+	tryTarball,
+} from "@billie-coop/charlotte/npm";
 
 const env = deployEnv();
-const { name, version } = await readPackage('packages/calendar-kit');
+const { name, version } = await readPackage("packages/calendar-kit");
 await checkUnpublished({ name, version });
-const tarball = await pack({ dir: 'packages/calendar-kit', destination: 'out', tool: 'bun' });
-await tryTarball({ tarball, name, dir: 'out/try', imports: ['esm'] });
-await publish({ tarball, tag: env.prerelease ? 'next' : 'latest', dryRun: env.dryRun });
+const tarball = await pack({
+	dir: "packages/calendar-kit",
+	destination: "out",
+	tool: "bun",
+});
+await tryTarball({ tarball, name, dir: "out/try", imports: ["esm"] });
+await publish({
+	tarball,
+	tag: env.prerelease ? "next" : "latest",
+	dryRun: env.dryRun,
+});
 ```
 
 ### A GitHub workflow
@@ -348,38 +393,39 @@ A package's docs site can be set up two ways:
 - **A deploy target of the package** (`"docs"` next to `"npm"`). The site deploys with each release, from the release tag, so the docs always match the version users install. A docs-only fix on main waits for the next release.
 - **A product of its own**, with its own `paths`, tags and changelog, and `"changeFiles": "optional"` so a site change needs no change file. The site releases and deploys on its own, so a docs fix ships without a package release. A `dependsOn` on the package's target keeps it from going live ahead of the package.
 
-`"identity": "commit"` would deploy main's tip instead. For API docs, that publishes docs for code that isn't released yet.
+A step with `"deploys": "main"` would deploy main's tip instead. For API docs, that publishes docs for code that isn't released yet.
 
 ### The rules
 
-- **Staging** deploys any commit, identified by its commit, and points the target's staging ref at it ([What's on staging](#whats-on-staging)).
-- **Production** deploys only from a release tag, and only the product's newest; an older one with `--rollback`, recorded as a rollback, with no version bump. Data and state never roll back.
-- **Dependencies** are read from the records on the newest main, and so is the [deploy order](#deploy-order) releases asked for.
-- **Rollbacks** are refused below what something live needs: another deploy's `dependsOn` with `atLeast` or `match`, or a release's deploy order.
+- **`deploys: "any-commit"`** deploys whatever is checked out, identified by its commit, and checks nothing beyond `from: "ci"` and the dependencies its environment asks for.
+- **`deploys: "release"`** deploys only from a release tag, and only the product's newest; an older one with `--rollback` where `rollback` allows it, recorded as a rollback, with no version bump. Data and state never roll back.
+- **`deploys: "main"`** deploys only the newest commit on main.
+- **Dependencies** are read from the records on the newest main, in the environment being deployed to, and so is the [deploy order](#deploy-order) releases asked for.
+- **Rollbacks** are refused, in an environment with `checkDependencies`, below what something live there needs: another deploy's `dependsOn` with `atLeast` or `match`, or a release's deploy order.
 - A deploy that fails records nothing and moves no ref.
-- **One production deploy at a time** per repository: charlotte reads the records, then deploys, so two deploys at once can each miss the other. In GitHub Actions, a `concurrency` group on the deploying workflows does it.
+- **One deploy at a time** per environment kept in the record file, per repository: charlotte reads the records, then deploys, so two deploys at once can each miss the other. In GitHub Actions, a `concurrency` group on the deploying workflows does it.
 
 ### The record of what's live
 
-`.charlotte/deploys/<product>.json`, one file per product, written only by charlotte: each target's last successful production deploy. It's written with the file's own indent, or for a new file with that of the product's first JSON version file, so it passes the repo's formatter (tabs under Biome's defaults).
+`.charlotte/deploys/<product>.json`, one file per product, written only by charlotte: for each target, its last successful deploy to each environment with `"record": "file"`. It's written with the file's own indent, or for a new file with that of the product's first JSON version file, so it passes the repo's formatter (tabs under Biome's defaults).
 
 ```json
 {
-  "schemaVersion": 1,
-  "product": "web",
-  "targets": {
-    "site": {
-      "production": {
-        "version": "2.3.0",
-        "tag": "web-v2.3.0",
-        "commit": "5114f85…",
-        "deployedAt": "2026-12-09T21:40:50.326Z",
-        "by": "octocat",
-        "run": "https://github.com/…/actions/runs/1",
-        "rollback": false
-      }
-    }
-  }
+	"schemaVersion": 1,
+	"product": "web",
+	"targets": {
+		"site": {
+			"production": {
+				"version": "2.3.0",
+				"tag": "web-v2.3.0",
+				"commit": "5114f85…",
+				"deployedAt": "2026-12-09T21:40:50.326Z",
+				"by": "octocat",
+				"run": "https://github.com/…/actions/runs/1",
+				"rollback": false
+			}
+		}
+	}
 }
 ```
 
@@ -391,31 +437,31 @@ env:
   CHARLOTTE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 ```
 
-The fields map onto a GitHub Deployment or a CDEvent. Git keeps the history. A deploy made outside charlotte makes the record wrong without anyone noticing, so every production deploy goes through charlotte. charlotte does not check its record against the live services.
+The fields map onto a GitHub Deployment or a CDEvent. Git keeps the history. A deploy made outside charlotte makes the record wrong without anyone noticing, so every such deploy goes through charlotte. charlotte does not check its record against the live services.
 
-A release that was already live before charlotte, such as the version on npm when a repo adopts it, gets its record with `charlotte deploy <product> production --target <t> --record-only`, run at its release tag. The usual checks apply, apart from `from`, since nothing runs. The command is skipped; the record says `"recordOnly": true`, and its `deployedAt` is when it was recorded. Record products in dependency order, so each `dependsOn` finds what it needs live. Notes the changelog holds under an Unreleased heading are moved into change files by hand, once.
+A release that was already live before charlotte, such as the version on npm when a repo adopts it, gets its record with `charlotte deploy <product> production --target <t> --record-only`, run at its release tag, in an environment with `"recordOnly": true`. The usual checks apply, apart from `from`, since nothing runs. The command is skipped; the record says `"recordOnly": true`, and its `deployedAt` is when it was recorded. Record products in dependency order, so each `dependsOn` finds what it needs live. Notes the changelog holds under an Unreleased heading are moved into change files by hand, once.
 
-### Where the production record is written
+### Where the record is written
 
 The deploy runs at a tag, but the record goes on the newest main: charlotte commits only its own product's file on top of main, without touching the checkout, and pushes, trying again when main moves. If the file changed on main since the deploy started, it stops instead of overwriting and prints the record. In CI, `--record-out <file>` writes the record for a job that holds the write token and installs nothing, as with releases.
 
-### What's on staging
+### Deploy refs
 
-Staging runs whatever was deployed to it last, from main or from a branch. After each successful staging deploy, charlotte points a ref on the remote at the deployed commit, one ref per deploy target, so an app's over-the-air update and its build on a test phone, or a database's migrations and its functions, each keep their own:
+An environment like staging runs whatever was deployed to it last, from main or from a branch. In an environment with `"record": "ref"`, after each successful deploy charlotte points a ref on the remote at the deployed commit, one ref per environment and deploy target, so an app's over-the-air update and its build on a test phone, or a database's migrations and its functions, each keep their own:
 
 ```
-refs/deploys/staging/<product>/<target> → the deployed commit
+refs/deploys/<environment>/<product>/<target> → the deployed commit
 ```
 
-- A forced update of a pointer, not of history: the commit stays on its own branch or on main. A branch deploy points the ref at the branch's commit; the next deploy from main points it back. Last deploy wins, like staging itself.
+- A forced update of a pointer, not of history: the commit stays on its own branch or on main. A branch deploy points the ref at the branch's commit; the next deploy from main points it back. Last deploy wins, like the environment itself.
 - No files, no commits, no extra branch. The ref holds only the commit; who deployed and when stay in the CI run.
-- Out of the way: a normal clone or fetch doesn't fetch it, and it isn't in GitHub's branch list. `charlotte status --fetch` fetches `refs/deploys/*` (and the branch) by explicit refspec, then shows each staging target's commit, a line each, the branches that hold it when it isn't on main, and how far behind main it is:
+- Out of the way: a normal clone or fetch doesn't fetch it, and it isn't in GitHub's branch list. `charlotte status --fetch` fetches `refs/deploys/*` (and the branch) by explicit refspec, then shows each environment and target's commit, a line each, the branches that hold it when it isn't on main, and how far behind main it is:
 
 ```
 launched
   Web    2.3.0  ⬆️ 2.3.1 patch         1 pending  ◆ staging site: add-search 5114f85, 3 behind main
   App    1.4.0  ⏭️ nothing to release             ● staging ota: main 7c01d2e
-                                                  ○ staging adhoc: no deploy yet
+                                                  ○ dev adhoc: no deploy yet
 ```
 
 Without `--fetch`, `status` uses the refs it fetched last time and says how long ago that was; when the fetch fails, it says so and does the same. To look by hand: `git ls-remote origin 'refs/deploys/*'`, or `git fetch origin '+refs/deploys/*:refs/deploys/*'`.
@@ -435,24 +481,26 @@ api/functions after: viewer
 Invoices no longer carry internal ids.
 ```
 
-- **The line** is `<product>[/<target>] after: <product>[/<target>], …`. The waiting product has a bump in the same file, since its release carries the order. Without a target it holds all of its production deploys. The product waited for needs a target only when it has more than one production deploy.
-- **`check`** says what the line means now: "api/functions deploys after viewer site newer than 1.0.1 (viewer's next release)". It refuses a line that names no product or target, one that waits for an `adoption: "gradual"` target or one identified by its commit, a change to the needed product marked `none` in the same branch (a `none` never releases), and waits that go round in a circle, counting the config's `dependsOn` and earlier releases' orders not yet met.
+The order is kept in each environment with `checkDependencies` ([Environments](#environments)) that the waiting target deploys a release or main to, against the needed target's record in that same environment.
+
+- **The line** is `<product>[/<target>] after: <product>[/<target>], …`. The waiting product has a bump in the same file, since its release carries the order. Without a target it holds all of its deploys that keep to the order. The product waited for needs a target only when it has more than one such deploy, and that target deploys releases in each environment where the waiting one keeps to the order.
+- **`check`** says what the line means now: "api/functions deploys after viewer site newer than 1.0.1 (viewer's next release)". It refuses a line that names no product or target, one that waits for an `adoption: "gradual"` target or one that deploys main's newest commit, a change to the needed product marked `none` in the same branch (a `none` never releases), and waits that go round in a circle, counting the config's `dependsOn` and earlier releases' orders not yet met.
 - **`version`** settles the line when the waiting product releases, and writes it to `.charlotte/requires/<product>.json`. If the product waited for has change files with a bump pending, the change is in its next release: `"newerThan": "1.0.1"`. If not, it's out already: `"atLeast": "1.0.1"`. A product with `changeFiles: "optional"` always counts as pending. Either release can be cut first.
-- **`deploy`** refuses the waiting target until that release is live: "needs viewer site newer than 1.0.1 live first (api 1.0.2, drop-ids.md); 1.0.1 is live: deploy viewer first". The order holds for every later release of the waiting product too. Rolling the viewer back below it is refused while a release that needs it is live; rolling the api back below that release lifts it.
-- **`dash`** shows, on each target, what a deploy of the newest release still waits for.
+- **`deploy`** refuses the waiting target until that release is live: "needs viewer site newer than 1.0.1 live in production first (api 1.0.2, drop-ids.md); 1.0.1 is live: deploy viewer first". The order holds for every later release of the waiting product too. Rolling the viewer back below it is refused while a release that needs it is live; rolling the api back below that release lifts it.
+- **`dash`** shows, on each target, what a deploy of the newest release still waits for in each environment.
 
 ```json
 {
-  "schemaVersion": 1,
-  "product": "api",
-  "requires": [
-    {
-      "from": "1.0.2",
-      "target": "functions",
-      "change": "drop-ids.md",
-      "needs": { "product": "viewer", "target": "site", "newerThan": "1.0.1" }
-    }
-  ]
+	"schemaVersion": 1,
+	"product": "api",
+	"requires": [
+		{
+			"from": "1.0.2",
+			"target": "functions",
+			"change": "drop-ids.md",
+			"needs": { "product": "viewer", "target": "site", "newerThan": "1.0.1" }
+		}
+	]
 }
 ```
 
@@ -466,12 +514,12 @@ Apps people update at their own pace can't be waited for: the backend has to kee
 
 The core (change files, versions, the rules, changelogs, self-checks) does no IO. Everything outside goes through a port, and each port has adapters:
 
-| Port       | Does                                                                                            | Adapters                                                                               |
-| ---------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `Repo`     | Changed files, tags, commit, atomic push, a one-file commit on another branch, the staging refs | `git`                                                                                  |
-| `Commands` | Runs a bump condition's script and collects its output                                          | `process`                                                                              |
-| `Forge`    | Publishes a release; makes a commit's URL, without a request                                    | `config`: runs the `release` command; commit URLs from `commitUrl` or the remote's URL |
-| `Deployer` | Runs one deploy and waits                                                                       | `command`: runs any program, live                                                      |
+| Port       | Does                                                                                           | Adapters                                                                               |
+| ---------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `Repo`     | Changed files, tags, commit, atomic push, a one-file commit on another branch, the deploy refs | `git`                                                                                  |
+| `Commands` | Runs a bump condition's script and collects its output                                         | `process`                                                                              |
+| `Forge`    | Publishes a release; makes a commit's URL, without a request                                   | `config`: runs the `release` command; commit URLs from `commitUrl` or the remote's URL |
+| `Deployer` | Runs one deploy and waits                                                                      | `command`: runs any program, live                                                      |
 
 Files go through Effect's `FileSystem`. Nothing in the core knows GitHub or npm: the building blocks for those (`@billie-coop/charlotte/github`, `charlotte-github`) are for the commands a config names.
 
@@ -483,6 +531,8 @@ An over-the-air update ships an Expo app's JavaScript to the store builds people
 - A store build takes updates for its `runtimeVersion`. A derived field makes it `{major}.{minor}.0`, so every patch of 1.38 runs on the 1.38 builds and a minor starts a new runtime.
 - Store build numbers move with every release, as derived fields.
 - The update must only go out once the store build for that minor is live: the `ota` target depends on the `stores` target at the same `{major}.{minor}`.
+
+With `staging` and `production` declared as in [Environments](#environments):
 
 ```json
 "app": {
@@ -548,14 +598,20 @@ The `{sdk}` input is the Expo SDK's major, so 1.38.7 on SDK 58 is build `5800138
 `tools/expo-fingerprint.mjs`, a few lines over `@expo/fingerprint`, prints the whole hash and then one line per source, so a refused patch shows which sources changed:
 
 ```js
-import { createFingerprintAsync } from '@expo/fingerprint';
+import { createFingerprintAsync } from "@expo/fingerprint";
 
 const fingerprint = await createFingerprintAsync(process.argv[2]);
 const sources = fingerprint.sources
-  .map((s) => ({ id: s.type === 'contents' ? s.id : (s.filePath ?? s.name), hash: s.hash ?? '' }))
-  .sort((a, b) => a.id.localeCompare(b.id));
+	.map((s) => ({
+		id: s.type === "contents" ? s.id : (s.filePath ?? s.name),
+		hash: s.hash ?? "",
+	}))
+	.sort((a, b) => a.id.localeCompare(b.id));
 console.log(
-  [`${fingerprint.hash}  (whole app)`, ...sources.map((s) => `${s.hash}  ${s.id}`)].join('\n'),
+	[
+		`${fingerprint.hash}  (whole app)`,
+		...sources.map((s) => `${s.hash}  ${s.id}`),
+	].join("\n"),
 );
 ```
 
@@ -639,12 +695,13 @@ jobs:
       - uses: billie-coop/charlotte/packages/charlotte/src/github/release@v0.2.0
         with:
           product: calendar-kit
+          environment: production
           targets: npm docs
           dry-run: ${{ inputs.dry-run }}
           major: ${{ inputs.major }}
 ```
 
-The release action verifies (`verify`, `bun run verify` by default), cuts the release (`charlotte version` and `commit`), pushes it, publishes the GitHub release and deploys it to each of `targets` in order. A dry run cuts the release on the runner only (with `--test-patch`, so it runs with no change file pending, to try a change to the release setup alone) and runs `charlotte release` and each deploy with `--dry-run`; it pushes and publishes nothing. `verify` and `check` run with `bash -c`, so either can chain commands: `bun run build && bun test`. Its other inputs: `branch` (`main`), `check` (a command run on the release commit), `release` (`true`), `charlotte` (how to run it; `npx --no-install charlotte`) and `token`. It sets `CHARLOTTE_ACTOR` and `CHARLOTTE_RUN_URL` for the deploy records, and outputs the release's `tag` and `version`. The check action takes `base`, the pull request's base branch by default, and `charlotte`.
+The release action verifies (`verify`, `bun run verify` by default), cuts the release (`charlotte version` and `commit`), pushes it, publishes the GitHub release and deploys it to each of `targets` in order, in its `environment`. A dry run cuts the release on the runner only (with `--test-patch`, so it runs with no change file pending, to try a change to the release setup alone) and runs `charlotte release` and each deploy with `--dry-run`; it pushes and publishes nothing. `verify` and `check` run with `bash -c`, so either can chain commands: `bun run build && bun test`. Its other inputs: `branch` (`main`), `check` (a command run on the release commit), `release` (`true`), `charlotte` (how to run it; `npx --no-install charlotte`) and `token`. It sets `CHARLOTTE_ACTOR` and `CHARLOTTE_RUN_URL` for the deploy records, and outputs the release's `tag` and `version`. The check action takes `base`, the pull request's base branch by default, and `charlotte`.
 
 ## Development
 
@@ -653,6 +710,7 @@ The code is at [github.com/billie-coop/charlotte](https://github.com/billie-coop
 ```sh
 bun install
 bun run verify   # lint, format, typecheck, test and build
+bun run sync     # workspace dependencies and tsconfig references follow the imports
 bun run dev      # the docs site, with hot reload
 ```
 

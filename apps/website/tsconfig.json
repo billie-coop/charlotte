@@ -1,17 +1,19 @@
 {
-  "extends": "../../tsconfig.options.json",
-  "compilerOptions": {
-    "jsx": "react-jsx",
-    "lib": ["es2023", "dom", "dom.iterable"],
-    "types": ["vite-plus/client"],
-    "rootDir": "../..",
-    "outDir": "../../.tsc-out/apps/website",
-    "noEmit": true,
-    "composite": false,
-    "declaration": false,
-    "declarationMap": false,
-    "emitDeclarationOnly": false,
-    "plugins": []
-  },
-  "include": ["src", "vite.config.ts"]
+	"extends": "../../tsconfig.options.json",
+	"compilerOptions": {
+		"jsx": "react-jsx",
+		"lib": ["es2023", "dom", "dom.iterable"],
+		"types": ["vite-plus/client"],
+		"rootDir": "../..",
+		"outDir": "../../.tsc-out/apps/website",
+		"noEmit": true,
+		"composite": false,
+		"declaration": false,
+		"declarationMap": false,
+		"emitDeclarationOnly": false,
+		"plugins": [],
+		"customConditions": ["@billie-coop/source"]
+	},
+	"include": ["src", "vite.config.ts"],
+	"references": [{ "path": "../../packages/charlotte" }]
 }

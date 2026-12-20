@@ -14,7 +14,7 @@ inputs:
   base:
     description: What the branch is compared with; the pull request's base branch by default
     required: false
-    default: ''
+    default: ""
   charlotte:
     description: How to run charlotte
     required: false

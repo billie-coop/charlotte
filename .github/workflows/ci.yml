@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['22', '24']
+        node: ["22", "24"]
     env:
       # Overrides the Node version in mise.toml; Bun stays as pinned
       MISE_NODE_VERSION: ${{ matrix.node }}
@@ -30,6 +30,9 @@ jobs:
 
       - name: Lint and format (Oxlint, Oxfmt)
         run: bun run check
+
+      - name: Workspace dependencies and references (serenity-now)
+        run: bun run sync:check
 
       - name: Type check
         run: bun run typecheck
